@@ -258,7 +258,7 @@ class DevMenuImpl {
           <span>Max Weapon (5-way AP)</span><input id="dev-maxwep" type="checkbox" ${tuning.maxWeapon ? 'checked' : ''} />
         </label>
         <label style="display:flex;justify-content:space-between;align-items:center;">
-          <span>Mini-Games (小游戏开关)</span><input id="dev-minigames" type="checkbox" ${tuning.miniGamesEnabled ? 'checked' : ''} />
+          <span>Mini-Games</span><input id="dev-minigames" type="checkbox" ${tuning.miniGamesEnabled ? 'checked' : ''} />
         </label>
 
         <div style="border-top:1px solid #333;padding-top:6px;">
@@ -296,9 +296,9 @@ class DevMenuImpl {
         <div style="border-top:1px solid #333;padding-top:6px;">
           <div style="color:#aaa;margin-bottom:4px;">Mini-Games:</div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px;">
-            <button id="dev-mg-takeoff" style="padding:4px;background:#233340;color:#90e0ef;border:1px solid #457b9d;border-radius:3px;cursor:pointer;">起飞</button>
-            <button id="dev-mg-refuel" style="padding:4px;background:#233340;color:#90e0ef;border:1px solid #457b9d;border-radius:3px;cursor:pointer;">加油</button>
-            <button id="dev-mg-landing" style="padding:4px;background:#233340;color:#90e0ef;border:1px solid #457b9d;border-radius:3px;cursor:pointer;">降落</button>
+            <button id="dev-mg-takeoff" style="padding:4px;background:#233340;color:#90e0ef;border:1px solid #457b9d;border-radius:3px;cursor:pointer;">Takeoff</button>
+            <button id="dev-mg-refuel" style="padding:4px;background:#233340;color:#90e0ef;border:1px solid #457b9d;border-radius:3px;cursor:pointer;">Refuel</button>
+            <button id="dev-mg-landing" style="padding:4px;background:#233340;color:#90e0ef;border:1px solid #457b9d;border-radius:3px;cursor:pointer;">Landing</button>
           </div>
         </div>
 

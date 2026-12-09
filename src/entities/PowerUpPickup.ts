@@ -1,14 +1,18 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT } from '../config/constants';
-import { createCrispText } from '../config/render';
+import { createCrispText, DISPLAY_FONT } from '../config/render';
+import { L } from '../core/i18n';
 import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 export type PowerUpKind = 'overdrive' | 'repair' | 'wingman';
 
-const KIND_META: Record<PowerUpKind, { tex: string; halo: number; label: string; labelColor: string }> = {
-  overdrive: { tex: TEXTURES.POWERUP_OVERDRIVE, halo: 0xffb703, label: '过载', labelColor: '#ffd166' },
-  repair: { tex: TEXTURES.POWERUP_REPAIR, halo: 0x52b788, label: '维修', labelColor: '#95d5b2' },
-  wingman: { tex: TEXTURES.POWERUP_WINGMAN, halo: 0x4cc9f0, label: '僚机', labelColor: '#90e0ef' },
+const KIND_META: Record<
+  PowerUpKind,
+  { tex: string; halo: number; labelEn: string; labelZh: string; labelColor: string }
+> = {
+  overdrive: { tex: TEXTURES.POWERUP_OVERDRIVE, halo: 0xffb703, labelEn: 'OVERDRIVE', labelZh: '过载', labelColor: '#ffd166' },
+  repair: { tex: TEXTURES.POWERUP_REPAIR, halo: 0x52b788, labelEn: 'REPAIR', labelZh: '维修', labelColor: '#95d5b2' },
+  wingman: { tex: TEXTURES.POWERUP_WINGMAN, halo: 0x4cc9f0, labelEn: 'WINGMAN', labelZh: '僚机', labelColor: '#90e0ef' },
 };
 
 export class PowerUpPickup {
@@ -37,9 +41,8 @@ export class PowerUpPickup {
       .setVisible(false);
 
     this.label = createCrispText(scene, -100, -100, '', {
-      fontFamily: 'sans-serif',
-      fontSize: '11px',
-      fontStyle: 'bold',
+      fontFamily: DISPLAY_FONT,
+      fontSize: '14px',
       color: '#ffd166',
       stroke: '#141210',
       strokeThickness: 3,
@@ -63,7 +66,11 @@ export class PowerUpPickup {
       .setPosition(x, y)
       .setVisible(true);
     this.sprite.setTexture(meta.tex).setScale(this.baseScale).setPosition(x, y).setVisible(true);
-    this.label.setText(meta.label).setColor(meta.labelColor).setPosition(Math.round(x), Math.round(y + 18)).setVisible(true);
+    this.label
+      .setText(L(meta.labelEn, meta.labelZh))
+      .setColor(meta.labelColor)
+      .setPosition(Math.round(x), Math.round(y + 18))
+      .setVisible(true);
   }
 
   public update(dtSec: number, playerX: number, playerY: number, playerAlive: boolean): PowerUpKind | null {

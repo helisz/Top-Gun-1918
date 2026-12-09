@@ -2,9 +2,17 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
 import { createCrispText, DISPLAY_FONT, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
+import { L } from '../core/i18n';
 import { saveManager } from '../core/SaveManager';
-import { ACE_CARD_DEFS, MAX_EQUIPPED_CARDS } from '../data/aceCards';
-import { getUpgradeCost, PLANE_DEFS, UPGRADE_DEFS } from '../data/upgrades';
+import { ACE_CARD_DEFS, getAceCardDesc, getAceCardName, MAX_EQUIPPED_CARDS } from '../data/aceCards';
+import {
+  getPlaneNation,
+  getUpgradeCost,
+  getUpgradeDesc,
+  getUpgradeLabel,
+  PLANE_DEFS,
+  UPGRADE_DEFS,
+} from '../data/upgrades';
 import { enterSceneFade, transitionToScene, triggerHaptic } from '../ui/SceneTransition';
 import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
@@ -30,7 +38,7 @@ export class HangarScene extends Phaser.Scene {
     enterSceneFade(this);
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x161412);
 
-    createCrispText(this, GAME_WIDTH / 2, 46, '协约国机库 · HANGAR', {
+    createCrispText(this, GAME_WIDTH / 2, 46, L('ALLIED HANGAR', '协约国机库'), {
       fontFamily: DISPLAY_FONT,
       fontSize: '30px',
       color: '#f4e4c1',
@@ -47,7 +55,7 @@ export class HangarScene extends Phaser.Scene {
       42,
       82,
       36,
-      '← 返回',
+      L('← BACK', '← 返回'),
       'dark',
       () => transitionToScene(this, this.returnTo),
       '13px'
@@ -71,7 +79,7 @@ export class HangarScene extends Phaser.Scene {
       tabY,
       236,
       40,
-      '战机与强化升级',
+      L('AIRCRAFT & UPGRADES', '战机与强化升级'),
       t1Selected ? 'brass' : 'dark',
       () => {
         this.activeTab = 'upgrades';
@@ -85,7 +93,10 @@ export class HangarScene extends Phaser.Scene {
       tabY,
       236,
       40,
-      `王牌卡牌 (${save.aceCards.equipped.length}/${MAX_EQUIPPED_CARDS})`,
+      L(
+        `ACE CARDS (${save.aceCards.equipped.length}/${MAX_EQUIPPED_CARDS})`,
+        `王牌卡牌 (${save.aceCards.equipped.length}/${MAX_EQUIPPED_CARDS})`
+      ),
       !t1Selected ? 'brass' : 'dark',
       () => {
         this.activeTab = 'cards';
@@ -117,7 +128,7 @@ export class HangarScene extends Phaser.Scene {
         rivets: false,
       });
 
-      const nameTxt = createCrispText(this, px, planeY - 22, `${p.name}\n(${p.nation})`, {
+      const nameTxt = createCrispText(this, px, planeY - 22, `${p.name}\n(${getPlaneNation(p)})`, {
         fontFamily: 'monospace',
         fontSize: '12px',
         fontStyle: 'bold',
@@ -129,10 +140,14 @@ export class HangarScene extends Phaser.Scene {
         this,
         px,
         planeY + 20,
-        selected ? '✓ 已出战' : unlocked ? '点击切换' : `解锁 ★ ${p.unlockCost}`,
+        selected
+          ? L('✓ ACTIVE', '✓ 已出战')
+          : unlocked
+            ? L('TAP TO SELECT', '点击切换')
+            : L(`UNLOCK ★ ${p.unlockCost}`, `解锁 ★ ${p.unlockCost}`),
         {
           fontFamily: 'sans-serif',
-          fontSize: '12px',
+          fontSize: '11px',
           fontStyle: 'bold',
           color: selected ? '#95d5b2' : unlocked ? '#dcd3c0' : '#ffd166',
         }
@@ -175,16 +190,16 @@ export class HangarScene extends Phaser.Scene {
         rivets: true,
       });
 
-      const title = createCrispText(this, 38, y - 34, `${def.label}   Lv.${lvl}/${def.maxLevel}`, {
+      const title = createCrispText(this, 38, y - 34, `${getUpgradeLabel(def)}   Lv.${lvl}/${def.maxLevel}`, {
         fontFamily: 'sans-serif',
         fontSize: '16px',
         fontStyle: 'bold',
         color: '#f4e4c1',
       });
 
-      const desc = createCrispText(this, 38, y - 10, def.desc, {
+      const desc = createCrispText(this, 38, y - 10, getUpgradeDesc(def), {
         fontFamily: 'sans-serif',
-        fontSize: '12px',
+        fontSize: '11px',
         color: '#b8ad98',
       });
 
@@ -204,7 +219,7 @@ export class HangarScene extends Phaser.Scene {
         y,
         120,
         52,
-        isMax ? 'MAX' : `升级 ★${cost}`,
+        isMax ? L('MAXED', '已满级') : L(`UP ★${cost}`, `升级 ★${cost}`),
         isMax ? 'olive' : canBuy ? 'crimson' : 'dark',
         () => {
           if (!isMax && saveManager.spendStars(cost)) {
@@ -228,7 +243,10 @@ export class HangarScene extends Phaser.Scene {
       this,
       GAME_WIDTH / 2,
       142,
-      `最多同时装备 ${MAX_EQUIPPED_CARDS} 张王牌卡牌（击败 Boss 随机掉落，也可星星解锁）`,
+      L(
+        `Equip up to ${MAX_EQUIPPED_CARDS} Ace Cards (Random Boss drops or Star unlock)`,
+        `最多同时装备 ${MAX_EQUIPPED_CARDS} 张王牌卡牌（击败 Boss 随机掉落，也可星星解锁）`
+      ),
       {
         fontFamily: 'sans-serif',
         fontSize: '12px',
@@ -251,16 +269,16 @@ export class HangarScene extends Phaser.Scene {
 
       const ribbon = this.add.rectangle(46, y, 10, 68, card.color);
 
-      const name = createCrispText(this, 68, y - 30, card.name, {
+      const name = createCrispText(this, 68, y - 30, getAceCardName(card), {
         fontFamily: 'sans-serif',
         fontSize: '17px',
         fontStyle: 'bold',
         color: '#f4e4c1',
       });
 
-      const desc = createCrispText(this, 68, y + 2, card.desc, {
+      const desc = createCrispText(this, 68, y + 2, getAceCardDesc(card), {
         fontFamily: 'sans-serif',
-        fontSize: '13px',
+        fontSize: '12px',
         color: '#c9bfa8',
       });
 
@@ -270,7 +288,7 @@ export class HangarScene extends Phaser.Scene {
         y,
         122,
         50,
-        equipped ? '✓ 已装备' : owned ? '点击装备' : `解锁 ★${card.cost}`,
+        equipped ? L('✓ EQUIPPED', '✓ 已装备') : owned ? L('EQUIP', '点击装备') : L(`BUY ★${card.cost}`, `解锁 ★${card.cost}`),
         equipped ? 'olive' : owned ? 'slate' : canBuy ? 'crimson' : 'dark',
         () => {
           if (owned) {

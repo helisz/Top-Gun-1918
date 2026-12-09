@@ -1,4 +1,4 @@
-import { ACE_CARD_DEFS, MAX_EQUIPPED_CARDS } from '../data/aceCards';
+import { ACE_CARD_DEFS, getAceCardName, MAX_EQUIPPED_CARDS } from '../data/aceCards';
 
 export type PlaneId = 'camel' | 'spad' | 'bristol';
 export type DifficultyId = 'easy' | 'normal' | 'hard' | 'hell';
@@ -147,13 +147,13 @@ class SaveManagerImpl {
     return true;
   }
 
-  /** Grants a random unowned Ace Card (e.g. Boss victory reward). Returns card name or null. */
+  /** Grants a random unowned Ace Card (e.g. Boss victory reward). Returns localized card name or null. */
   public grantRandomUnownedCard(): string | null {
     const unowned = ACE_CARD_DEFS.filter((c) => !this.hasCard(c.id));
     if (unowned.length === 0) return null;
     const picked = unowned[Math.floor(Math.random() * unowned.length)];
     this.unlockCard(picked.id);
-    return picked.name;
+    return getAceCardName(picked);
   }
 
   public recordMedals(

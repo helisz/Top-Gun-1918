@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, tuning } from '../config/constants';
 import { createCrispText, DISPLAY_FONT, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
+import { L, toggleLang } from '../core/i18n';
 import { saveManager } from '../core/SaveManager';
 import { devMenu } from '../debug/DevMenu';
 import { enterSceneFade, transitionToScene } from '../ui/SceneTransition';
@@ -47,6 +48,22 @@ export class MenuScene extends Phaser.Scene {
     rays.fillTriangle(-40, 0, 170, 0, 420, GAME_HEIGHT);
     rays.fillTriangle(210, 0, 360, 0, GAME_WIDTH + 80, GAME_HEIGHT);
 
+    // Top-right Language Switcher Button (Default: English -> tap to switch to Chinese)
+    createBrassButton(
+      this,
+      GAME_WIDTH - 68,
+      48,
+      104,
+      36,
+      L('🌐 中文', '🌐 EN'),
+      'dark',
+      () => {
+        toggleLang();
+        transitionToScene(this, 'MenuScene', undefined, { fadeMs: 110 });
+      },
+      '14px'
+    );
+
     // Vintage brass emblem frame for Title
     createBrassPanel(this, GAME_WIDTH / 2, 195, 420, 188, {
       fill: 0x1d1915,
@@ -68,7 +85,16 @@ export class MenuScene extends Phaser.Scene {
 
     title.on('pointerdown', () => devMenu.registerSecretTap());
 
-    createBrassPill(this, GAME_WIDTH / 2, 274, 340, 28, '1918 HD-2D  •  8 大地貌  •  5 阶段战役', '#ffd166', '12px');
+    createBrassPill(
+      this,
+      GAME_WIDTH / 2,
+      274,
+      360,
+      28,
+      L('1918 HD-2D  •  8 BIOMES  •  5-PHASE CAMPAIGN', '1918 HD-2D  •  8 大地貌  •  5 阶段战役'),
+      '#ffd166',
+      '12px'
+    );
 
     // Hero Sopwith Camel with shadow & spinning propeller
     const playerBase = getTextureBaseScale(this, TEXTURES.PLAYER_LEVEL);
@@ -92,14 +118,14 @@ export class MenuScene extends Phaser.Scene {
       534,
       320,
       68,
-      '战役出击 · 战区选关 ▶',
+      L('CAMPAIGN · SELECT STAGE ▶', '战役出击 · 战区选关 ▶'),
       'crimson',
       () => {
         audioManager.playSkill();
         if (tuning.bgmEnabled) audioManager.setBgmMode('menu');
         transitionToScene(this, 'StageSelectScene');
       },
-      '22px'
+      '20px'
     );
 
     createBrassButton(
@@ -108,7 +134,7 @@ export class MenuScene extends Phaser.Scene {
       622,
       320,
       58,
-      `协约国机库  (★ ${saveManager.get().stars})`,
+      L(`ALLIED HANGAR  (★ ${saveManager.get().stars})`, `协约国机库  (★ ${saveManager.get().stars})`),
       'slate',
       () => {
         audioManager.playStarPickup();
@@ -119,7 +145,7 @@ export class MenuScene extends Phaser.Scene {
     );
 
     // Compact brass control briefing card
-    createBrassPanel(this, GAME_WIDTH / 2, 742, 410, 106, {
+    createBrassPanel(this, GAME_WIDTH / 2, 742, 426, 106, {
       fill: 0x1a1713,
       border: 0x7d6b4e,
       alpha: 0.84,
@@ -130,7 +156,10 @@ export class MenuScene extends Phaser.Scene {
       this,
       GAME_WIDTH / 2,
       742,
-      '• 单指按住任意位置拖拽（自动开火）\n• 松手触发 0.25x 子弹时间 + 快捷航弹/护盾\n• 双指点击 / 空格键：立即释放高爆航弹',
+      L(
+        '• Hold & drag anywhere to steer (auto-fire)\n• Release for 0.25x Slow-Mo + quick Bomb / Shield\n• Two-finger tap / Spacebar: Deploy Aerial Bomb',
+        '• 单指按住任意位置拖拽（自动开火）\n• 松手触发 0.25x 子弹时间 + 快捷航弹/护盾\n• 双指点击 / 空格键：立即释放高爆航弹'
+      ),
       {
         fontFamily: 'sans-serif',
         fontSize: '13px',
@@ -140,11 +169,20 @@ export class MenuScene extends Phaser.Scene {
       }
     ).setOrigin(0.5);
 
-    const ver = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT - 38, 'v1.0.0 HD-2D  (连点标题或此处 5 次开启/关闭开发者模式)', {
-      fontFamily: 'monospace',
-      fontSize: '11px',
-      color: '#a39780',
-    })
+    const ver = createCrispText(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT - 38,
+      L(
+        'v1.0.0 HD-2D  (Tap title or here 5x to toggle Dev Mode)',
+        'v1.0.0 HD-2D  (连点标题或此处 5 次开启/关闭开发者模式)'
+      ),
+      {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        color: '#a39780',
+      }
+    )
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
 

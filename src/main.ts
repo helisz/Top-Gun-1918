@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, getGameHeight, syncResponsiveHeight, tuning } from './config/constants';
 import { RENDER_DPR } from './config/render';
+import { syncDomLocale } from './core/i18n';
 import { devMenu } from './debug/DevMenu';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
@@ -13,6 +14,7 @@ import { StageSelectScene } from './scenes/StageSelectScene';
 import { HD2D_POSTFX_KEY, Hd2dWorldPostFx } from './visuals/Hd2dPostFx';
 
 devMenu.init();
+syncDomLocale();
 
 try {
   const savedBgm = localStorage.getItem('topgun1918_bgm');

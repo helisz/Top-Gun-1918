@@ -2,11 +2,20 @@ import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT, GAME_WIDTH, tuning } from '../config/constants';
 import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
+import { L } from '../core/i18n';
 import { InputController } from '../core/InputController';
 import { PoolManager } from '../core/PoolManager';
 import { activeRun } from '../core/RunState';
 import { saveManager } from '../core/SaveManager';
-import { DIFFICULTY_MULT, getStageDef, StageDef } from '../data/stages';
+import {
+  DIFFICULTY_MULT,
+  getDiffLabel,
+  getPhaseTitle,
+  getStageBossName,
+  getStageDef,
+  getStageName,
+  StageDef,
+} from '../data/stages';
 import { PLANE_DEFS } from '../data/upgrades';
 import { devMenu, MiniGameKind } from '../debug/DevMenu';
 import { Boss } from '../entities/Boss';
@@ -218,7 +227,7 @@ export class GameScene extends Phaser.Scene {
     this.telegraphGfx = this.add.graphics().setDepth(DEPTH.TELEGRAPHS);
     this.worldCam.ignore(this.telegraphGfx);
 
-    this.sosArrowText = createCrispText(this, GAME_WIDTH / 2, 74, '▼ SOS 友军待救', {
+    this.sosArrowText = createCrispText(this, GAME_WIDTH / 2, 74, L('▼ SOS ALLY NEEDS RESCUE', '▼ SOS 友军待救'), {
       fontFamily: 'sans-serif',
       fontSize: '12px',
       fontStyle: 'bold',
@@ -476,16 +485,24 @@ export class GameScene extends Phaser.Scene {
       audioManager.setBgmMode('off');
     }
 
+    const phaseTitle = getPhaseTitle(phaseCfg);
+    const diffLabel = getDiffLabel(diff);
     const startSub =
       phaseCfg.kind === 'boss'
-        ? `${phaseCfg.title} · 摧毁全部部件`
+        ? L(`${phaseTitle} · Destroy all turrets`, `${phaseTitle} · 摧毁全部部件`)
         : phaseCfg.kind === 'bonus_supply'
-          ? `${phaseCfg.title} · 拦截全部补给编队`
+          ? L(`${phaseTitle} · Intercept all supply waves`, `${phaseTitle} · 拦截全部补给编队`)
           : phaseCfg.kind === 'merchant'
-            ? `${phaseCfg.title} · 休整补给`
-            : `${phaseCfg.title} · 歼灭全部 ${this.totalWavesInPhase} 波敌军 (${diff.label})`;
+            ? L(`${phaseTitle} · Restock & repair`, `${phaseTitle} · 休整补给`)
+            : L(
+                `${phaseTitle} · Clear all ${this.totalWavesInPhase} waves (${diffLabel})`,
+                `${phaseTitle} · 歼灭全部 ${this.totalWavesInPhase} 波敌军 (${diffLabel})`
+              );
     this.game.events.emit('hud:splash', {
-      title: phaseCfg.kind === 'boss' ? 'BOSS APPROACHING!' : `PHASE ${phaseCfg.phase} START`,
+      title:
+        phaseCfg.kind === 'boss'
+          ? L('BOSS APPROACHING!', '首领来袭！')
+          : L(`PHASE ${phaseCfg.phase} START`, `第 ${phaseCfg.phase} 阶段开始`),
       subtitle: startSub,
       tone: phaseCfg.kind === 'boss' ? 'gameover' : 'start',
       durationMs: phaseCfg.kind === 'boss' ? 1400 : 1150,
@@ -500,7 +517,7 @@ export class GameScene extends Phaser.Scene {
       const diff = DIFFICULTY_MULT[activeRun.difficulty];
       const stageScale = 1 + (this.stageDef.id - 1) * 0.22;
       const bossTint = Phaser.Display.Color.HexStringToColor(this.stageDef.accentHex).color;
-      this.boss.spawn(this.stageDef.bossName, diff.hpMult * stageScale, diff.bulletSpeedMult, bossTint);
+      this.boss.spawn(getStageBossName(this.stageDef), diff.hpMult * stageScale, diff.bulletSpeedMult, bossTint);
     }
 
     this.emitHud();
@@ -549,7 +566,7 @@ export class GameScene extends Phaser.Scene {
     const totalAvail = saveManager.get().stars + activeRun.starsCollected;
     if (totalAvail < payload.cost) {
       audioManager.playUiDeny();
-      this.game.events.emit('hud:banner', '星星不足！无法购买');
+      this.game.events.emit('hud:banner', L('Not enough stars!', '星星不足！无法购买'));
       return;
     }
     // Spend from run stars first, then bank
@@ -565,19 +582,31 @@ export class GameScene extends Phaser.Scene {
     if (payload.id === 'repair') {
       activeRun.carryHpRatio = 1.0;
       this.player.hp = this.player.maxHp;
-      this.game.events.emit('hud:banner', '已购入：紧急满血维修 ✓');
+      this.game.events.emit('hud:banner', L('Purchased: Emergency Full Repair ✓', '已购入：紧急满血维修 ✓'));
     } else if (payload.id === 'shield') {
       activeRun.bonusShields++;
       this.player.shieldCharges++;
       activeRun.openingShield = true;
-      this.game.events.emit('hud:banner', `已购入：偏转护盾 +1 (现有×${this.player.shieldCharges})`);
+      this.game.events.emit(
+        'hud:banner',
+        L(
+          `Purchased: Deflector Shield +1 (Now ×${this.player.shieldCharges})`,
+          `已购入：偏转护盾 +1 (现有×${this.player.shieldCharges})`
+        )
+      );
     } else if (payload.id === 'bomb') {
       activeRun.bonusBombs++;
       this.player.bombs++;
-      this.game.events.emit('hud:banner', `已购入：高爆航弹 +1 (现有×${this.player.bombs})`);
+      this.game.events.emit(
+        'hud:banner',
+        L(
+          `Purchased: Aerial Bomb +1 (Now ×${this.player.bombs})`,
+          `已购入：高爆航弹 +1 (现有×${this.player.bombs})`
+        )
+      );
     } else if (payload.id === 'overdrive') {
       activeRun.openingOverdrive = true;
-      this.game.events.emit('hud:banner', '已购入：Boss战开局过载弹药 ✓');
+      this.game.events.emit('hud:banner', L('Purchased: Boss Overdrive Ammo ✓', '已购入：首领战开局过载弹药 ✓'));
     }
 
     this.emitHud();
@@ -601,8 +630,8 @@ export class GameScene extends Phaser.Scene {
     if (showCompletedSplash) {
       audioManager.playSkill();
       this.game.events.emit('hud:splash', {
-        title: `PHASE ${from} COMPLETED!`,
-        subtitle: '全部敌军已肃清 · 准备推进下一战区',
+        title: L(`PHASE ${from} COMPLETED!`, `第 ${from} 阶段完成！`),
+        subtitle: L('All hostiles cleared · Advancing to next sector', '全部敌军已肃清 · 准备推进下一战区'),
         tone: 'complete',
         durationMs: 1300,
       });
@@ -645,7 +674,10 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.game.events.emit('hud:victory', {
-      stageName: `STAGE ${this.stageDef.id} · ${this.stageDef.name}`,
+      stageName: L(
+        `STAGE ${this.stageDef.id} · ${getStageName(this.stageDef)}`,
+        `第 ${this.stageDef.id} 战区 · ${getStageName(this.stageDef)}`
+      ),
       starsEarned: finalStars,
       medals,
       unlockedCardName,
@@ -1180,7 +1212,7 @@ export class GameScene extends Phaser.Scene {
         for (let i = 0; i < bonusCount; i++) {
           this.pools.spawnStar(x, y, 2);
         }
-        this.game.events.emit('hud:banner', `编队全灭！+${bonusCount} ★`);
+        this.game.events.emit('hud:banner', L(`FORMATION CLEARED! +${bonusCount} ★`, `编队全灭！+${bonusCount} ★`));
       } else {
         this.formationRemaining.set(formationId, left);
       }
@@ -1203,8 +1235,8 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.game.events.emit('hud:splash', {
-      title: 'WARNING · 核心暴露!',
-      subtitle: '5座炮台全毁 · BOSS 切换垂直激光模式！',
+      title: L('CORE EXPOSED!', '警告 · 核心暴露！'),
+      subtitle: L('All 5 turrets destroyed · Vertical laser engaged!', '5座炮台全毁 · 首领切换垂直激光模式！'),
       tone: 'gameover',
       durationMs: 1300,
     });
@@ -1229,8 +1261,8 @@ export class GameScene extends Phaser.Scene {
     for (const b of this.pools.enemyBullets) b.deactivate();
 
     this.game.events.emit('hud:splash', {
-      title: 'PHASE 5 COMPLETED!',
-      subtitle: 'BOSS 已击毁 · 战区全面肃清！',
+      title: L('PHASE 5 COMPLETED!', '第 5 阶段完成！'),
+      subtitle: L('Boss destroyed · Sector secured!', '首领已击毁 · 战区全面肃清！'),
       tone: 'complete',
       durationMs: 1400,
     });
@@ -1241,13 +1273,19 @@ export class GameScene extends Phaser.Scene {
     const bossPartsTotal = this.boss.active ? this.boss.parts.length : 0;
     const bossPartsAlive = this.boss.active ? this.boss.parts.filter((p) => !p.destroyed).length : 0;
 
-    let phaseStatusText = `PHASE ${activeRun.currentPhase} / 5`;
+    let phaseStatusText = L(`PHASE ${activeRun.currentPhase} / 5`, `第 ${activeRun.currentPhase} / 5 阶段`);
     if (this.totalWavesInPhase > 0 && activeRun.currentPhase !== 5) {
       if (this.wavesSpawned < this.totalWavesInPhase) {
-        phaseStatusText = `P${activeRun.currentPhase} · 波次 ${Math.max(1, this.wavesSpawned)}/${this.totalWavesInPhase}`;
+        phaseStatusText = L(
+          `P${activeRun.currentPhase} · Wave ${Math.max(1, this.wavesSpawned)}/${this.totalWavesInPhase}`,
+          `P${activeRun.currentPhase} · 波次 ${Math.max(1, this.wavesSpawned)}/${this.totalWavesInPhase}`
+        );
       } else {
         const remaining = this.pools.enemies.filter((e) => e.active).length;
-        phaseStatusText = remaining > 0 ? `P${activeRun.currentPhase} · 剩余 ${remaining} 敌` : `P${activeRun.currentPhase} · 清空!`;
+        phaseStatusText =
+          remaining > 0
+            ? L(`P${activeRun.currentPhase} · ${remaining} Left`, `P${activeRun.currentPhase} · 剩余 ${remaining} 敌`)
+            : L(`P${activeRun.currentPhase} · CLEAR!`, `P${activeRun.currentPhase} · 清空!`);
       }
     }
 
@@ -1268,7 +1306,11 @@ export class GameScene extends Phaser.Scene {
       combo: this.combo,
       phase: activeRun.currentPhase,
       phaseStatusText,
-      bossName: this.boss.active ? (this.boss.hullExposed ? `${this.boss.name} · 核心本体` : this.boss.name) : undefined,
+      bossName: this.boss.active
+        ? this.boss.hullExposed
+          ? L(`${this.boss.name} · CORE`, `${this.boss.name} · 核心本体`)
+          : this.boss.name
+        : undefined,
       bossHpRatio: this.boss.active ? this.boss.getHpRatio() : undefined,
       bossPartsAlive,
       bossPartsTotal,
@@ -1608,7 +1650,7 @@ export class GameScene extends Phaser.Scene {
                 this.hitstopTimer = 0.035;
                 this.actionCam.shake(180, 0.01);
                 for (let k = 0; k < 5; k++) this.pools.spawnStar(pos.x, pos.y, 1);
-                this.game.events.emit('hud:banner', `${p.id} DESTROYED!`);
+                this.game.events.emit('hud:banner', L(`${p.id} DESTROYED!`, `炮台已摧毁！`));
               }
               if (res.phase2Started) {
                 this.handleBossPhase2Started();
@@ -1694,7 +1736,7 @@ export class GameScene extends Phaser.Scene {
         this.player.heal(20);
         audioManager.playSkill();
         this.spawnFloatingLabel(this.player.x, this.player.y - 26, '+25 ★  +20 HP', '#95d5b2');
-        this.game.events.emit('hud:banner', '友军营救成功！+25 ★  +20 HP');
+        this.game.events.emit('hud:banner', L('ALLY RESCUED! +25 ★  +20 HP', '友军营救成功！+25 ★  +20 HP'));
         this.emitHud();
       } else if (r.active) {
         if (r.y < 150 && incomingSosX === null) {
@@ -1728,7 +1770,7 @@ export class GameScene extends Phaser.Scene {
           const pct = Math.round(r.hoistProgress * 100);
           lbl
             .setPosition(Math.round(r.x), Math.round(r.y - 24))
-            .setText(r.hoistProgress > 0 ? `营救 ${pct}%` : 'SOS')
+            .setText(r.hoistProgress > 0 ? L(`HOIST ${pct}%`, `营救 ${pct}%`) : 'SOS')
             .setColor(r.hoistProgress > 0 ? '#ffd166' : '#95d5b2')
             .setVisible(true);
         }
@@ -1753,19 +1795,24 @@ export class GameScene extends Phaser.Scene {
       const picked = p.update(dtSec, this.player.x, this.player.y, this.player.alive);
       if (picked === 'overdrive') {
         this.player.grantOverdrive(6.0);
-        this.spawnFloatingLabel(this.player.x, this.player.y - 26, '⚡ 过载射速 6s', '#ffd166');
-        this.game.events.emit('hud:banner', '⚡ 过载射速激活！(6s)');
+        this.spawnFloatingLabel(this.player.x, this.player.y - 26, L('⚡ OVERDRIVE 6s', '⚡ 过载射速 6s'), '#ffd166');
+        this.game.events.emit('hud:banner', L('⚡ OVERDRIVE ACTIVE! (6s)', '⚡ 过载射速激活！(6s)'));
         this.emitHud();
       } else if (picked === 'repair') {
         this.player.heal(Math.round(this.player.maxHp * 0.25));
         audioManager.playStarPickup();
-        this.spawnFloatingLabel(this.player.x, this.player.y - 26, '🔧 紧急维修 +25% HP', '#95d5b2');
-        this.game.events.emit('hud:banner', '🔧 紧急维修 +25% HP');
+        this.spawnFloatingLabel(
+          this.player.x,
+          this.player.y - 26,
+          L('🔧 REPAIR +25% HP', '🔧 紧急维修 +25% HP'),
+          '#95d5b2'
+        );
+        this.game.events.emit('hud:banner', L('🔧 EMERGENCY REPAIR +25% HP', '🔧 紧急维修 +25% HP'));
         this.emitHud();
       } else if (picked === 'wingman') {
         this.player.grantWingmen(10.0);
-        this.spawnFloatingLabel(this.player.x, this.player.y - 26, '✈ 僚机支援 10s', '#90e0ef');
-        this.game.events.emit('hud:banner', '✈ 协约国僚机编队支援！(10s)');
+        this.spawnFloatingLabel(this.player.x, this.player.y - 26, L('✈ WINGMEN 10s', '✈ 僚机支援 10s'), '#90e0ef');
+        this.game.events.emit('hud:banner', L('✈ ALLIED WINGMEN INBOUND! (10s)', '✈ 协约国僚机编队支援！(10s)'));
         this.emitHud();
       }
     }
@@ -1820,8 +1867,8 @@ export class GameScene extends Phaser.Scene {
         this.triggerLightFlash(this.player.x, this.player.y, 320, 0xff4d2e, 0.6);
         audioManager.setSlowMoFilter(false);
         this.game.events.emit('hud:splash', {
-          title: 'GAME OVER',
-          subtitle: '战机坠毁 · 正在返回战术复盘',
+          title: L('GAME OVER', '战机坠毁'),
+          subtitle: L('Aircraft down · Returning to debriefing', '战机坠毁 · 正在返回战术复盘'),
           tone: 'gameover',
           durationMs: 950,
         });

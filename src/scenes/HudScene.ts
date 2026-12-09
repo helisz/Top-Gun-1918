@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, getSafeAreaInsets, tuning } from '../config/constants';
 import { createCrispText, DISPLAY_FONT, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
+import { L } from '../core/i18n';
 import { triggerHaptic } from '../ui/SceneTransition';
 import { BrassButtonHandle, createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
@@ -174,7 +175,16 @@ export class HudScene extends Phaser.Scene {
     this.buildBuffBars();
 
     // Top-center: Riveted 5-Phase / Wave Progress Pill OR Boss HP Gauge + Multi-Part Pips
-    const phasePill = createBrassPill(this, GAME_WIDTH / 2, topY + 14, 158, 26, 'P1 · 波次 1/10', '#f4e4c1', '12px');
+    const phasePill = createBrassPill(
+      this,
+      GAME_WIDTH / 2,
+      topY + 14,
+      158,
+      26,
+      L('P1 · Wave 1/10', 'P1 · 波次 1/10'),
+      '#f4e4c1',
+      '12px'
+    );
     this.phaseBadgeText = phasePill.label;
 
     this.bossBarGroup = this.add.container(0, 0).setVisible(false);
@@ -186,7 +196,7 @@ export class HudScene extends Phaser.Scene {
     this.bossBarFill = this.add
       .rectangle(GAME_WIDTH / 2 - 112, topY + 28, 224, 10, 0xe63946)
       .setOrigin(0, 0.5);
-    this.bossBarName = createCrispText(this, GAME_WIDTH / 2, topY + 8, 'BOSS', {
+    this.bossBarName = createCrispText(this, GAME_WIDTH / 2, topY + 8, L('BOSS', '首领'), {
       fontFamily: DISPLAY_FONT,
       fontSize: '18px',
       color: '#ffd166',
@@ -278,7 +288,7 @@ export class HudScene extends Phaser.Scene {
       bottomY,
       206,
       30,
-      '0.25x 子弹时间 · 点击释放技能',
+      L('0.25x BULLET TIME · TAP SKILL', '0.25x 子弹时间 · 点击释放技能'),
       '#90e0ef',
       '12px'
     );
@@ -314,9 +324,9 @@ export class HudScene extends Phaser.Scene {
 
   private buildBuffBars(): void {
     const specs: Array<{ key: 'overdrive' | 'shield' | 'wingman'; label: string; color: number; textHex: string }> = [
-      { key: 'overdrive', label: '⚡OVERDRIVE', color: 0xffb703, textHex: '#ffd166' },
-      { key: 'shield', label: '🛡SHIELD', color: 0x4cc9f0, textHex: '#90e0ef' },
-      { key: 'wingman', label: '✈WINGMAN', color: 0x52b788, textHex: '#95d5b2' },
+      { key: 'overdrive', label: L('⚡OVERDRIVE', '⚡过载'), color: 0xffb703, textHex: '#ffd166' },
+      { key: 'shield', label: L('🛡SHIELD', '🛡护盾'), color: 0x4cc9f0, textHex: '#90e0ef' },
+      { key: 'wingman', label: L('✈WINGMAN', '✈僚机'), color: 0x52b788, textHex: '#95d5b2' },
     ];
     this.buffBars = [];
     for (const sp of specs) {
@@ -370,7 +380,7 @@ export class HudScene extends Phaser.Scene {
       .setStrokeStyle(3, 0x90e0ef, 0.95)
       .setVisible(false);
 
-    const sTag = createCrispText(this, 0, 22, 'SHIELD', {
+    const sTag = createCrispText(this, 0, 22, L('SHIELD', '护盾'), {
       fontFamily: DISPLAY_FONT,
       fontSize: '14px',
       color: '#e0fbfc',
@@ -419,7 +429,7 @@ export class HudScene extends Phaser.Scene {
     bGfx.fillTriangle(-5, -14, 5, -14, 0, -20);
     bGfx.fillRect(-8, 10, 16, 4);
 
-    const bTag = createCrispText(this, 0, 22, 'BOMB', {
+    const bTag = createCrispText(this, 0, 22, L('BOMB', '航弹'), {
       fontFamily: DISPLAY_FONT,
       fontSize: '14px',
       color: '#fff3b0',
@@ -539,7 +549,7 @@ export class HudScene extends Phaser.Scene {
     this.pauseOverlay = this.add.container(0, 0).setDepth(60).setVisible(false);
     const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0d0b09, 0.74);
     const panel = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 348, 356, { fill: 0x201c18, border: 0xd4a359 });
-    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 122, 'PAUSED', {
+    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 122, L('PAUSED', '暂停中'), {
       fontFamily: DISPLAY_FONT,
       fontSize: '36px',
       fontStyle: 'bold',
@@ -551,7 +561,7 @@ export class HudScene extends Phaser.Scene {
       GAME_HEIGHT / 2 - 38,
       252,
       54,
-      '继续战斗 RESUME',
+      L('RESUME', '继续战斗'),
       'olive',
       () => this.game.events.emit('game:togglePause'),
       '17px'
@@ -583,7 +593,7 @@ export class HudScene extends Phaser.Scene {
       GAME_HEIGHT / 2 + 106,
       252,
       50,
-      '返回选关 STAGE SELECT',
+      L('STAGE SELECT', '返回选关'),
       'dark',
       () => this.game.events.emit('game:quitToSelect'),
       '14px'
@@ -592,7 +602,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private getBgmButtonLabel(): string {
-    return tuning.bgmEnabled ? '背景音乐 BGM：开启 🔊' : '背景音乐 BGM：关闭 🔇';
+    return tuning.bgmEnabled ? L('BGM: ON 🔊', '背景音乐 BGM：开启 🔊') : L('BGM: OFF 🔇', '背景音乐 BGM：关闭 🔇');
   }
 
   private buildFailOverlay(): void {
@@ -602,7 +612,7 @@ export class HudScene extends Phaser.Scene {
       fill: 0x241917,
       border: 0xd96b52,
     });
-    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 144, '战机坠毁 · PHASE FAILED', {
+    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 144, L('PHASE FAILED', '战机坠毁'), {
       fontFamily: DISPLAY_FONT,
       fontSize: '26px',
       fontStyle: 'bold',
@@ -620,7 +630,7 @@ export class HudScene extends Phaser.Scene {
       GAME_HEIGHT / 2 - 24,
       332,
       58,
-      '重开本阶段（无任何惩罚）',
+      L('RETRY PHASE (No Penalty)', '重开本阶段（无任何惩罚）'),
       'olive',
       () => {
         this.failOverlay.setVisible(false);
@@ -635,7 +645,10 @@ export class HudScene extends Phaser.Scene {
       GAME_HEIGHT / 2 + 56,
       332,
       64,
-      '强行突进下一阶段（带惩罚）\n-30% 阶段星星 · 70% 血量开局',
+      L(
+        'FORCE ADVANCE (Penalty)\n-30% Phase Stars · Start at 70% HP',
+        '强行突进下一阶段（带惩罚）\n-30% 阶段星星 · 70% 血量开局'
+      ),
       'crimson',
       () => {
         this.failOverlay.setVisible(false);
@@ -651,7 +664,7 @@ export class HudScene extends Phaser.Scene {
       GAME_HEIGHT / 2 + 140,
       332,
       48,
-      '返回机库升级（保留 50% 本局星星）',
+      L('RETURN TO HANGAR (Keep 50% Stars)', '返回机库升级（保留 50% 本局星星）'),
       'dark',
       () => this.game.events.emit('game:quitToHangar'),
       '13px'
@@ -668,24 +681,36 @@ export class HudScene extends Phaser.Scene {
       border: 0xffb703,
     });
 
-    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 236, 'Phase 4 · 战地黑市商人 🛒', {
-      fontFamily: DISPLAY_FONT,
-      fontSize: '24px',
-      fontStyle: 'bold',
-      color: '#ffd166',
-    }).setOrigin(0.5);
+    const title = createCrispText(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 - 236,
+      L('PHASE 4 · FIELD MERCHANT 🛒', '第 4 阶段 · 战地黑市商人 🛒'),
+      {
+        fontFamily: DISPLAY_FONT,
+        fontSize: '24px',
+        fontStyle: 'bold',
+        color: '#ffd166',
+      }
+    ).setOrigin(0.5);
 
-    this.merchantStarText = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 196, '可用星星：★ 0', {
-      fontFamily: 'monospace',
-      fontSize: '16px',
-      color: '#f4e4c1',
-    }).setOrigin(0.5);
+    this.merchantStarText = createCrispText(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 - 196,
+      L('Available Stars: ★ 0', '可用星星：★ 0'),
+      {
+        fontFamily: 'monospace',
+        fontSize: '16px',
+        color: '#f4e4c1',
+      }
+    ).setOrigin(0.5);
 
     const items: Array<{ id: string; label: string; cost: number; dy: number }> = [
-      { id: 'repair', label: '紧急满血维修 (+100% HP)', cost: 35, dy: -124 },
-      { id: 'shield', label: '偏转护盾充能 (+1 护盾)', cost: 45, dy: -52 },
-      { id: 'bomb', label: '高爆航弹补给 (+1 航弹)', cost: 50, dy: 20 },
-      { id: 'overdrive', label: 'Boss战过载弹药 (开局 8s)', cost: 55, dy: 92 },
+      { id: 'repair', label: L('Emergency Full Repair (+100% HP)', '紧急满血维修 (+100% HP)'), cost: 35, dy: -124 },
+      { id: 'shield', label: L('Deflector Shield (+1 Charge)', '偏转护盾充能 (+1 护盾)'), cost: 45, dy: -52 },
+      { id: 'bomb', label: L('Aerial Bomb Supply (+1 Bomb)', '高爆航弹补给 (+1 航弹)'), cost: 50, dy: 20 },
+      { id: 'overdrive', label: L('Boss Overdrive Ammo (8s Start)', '首领战过载弹药 (开局 8s)'), cost: 55, dy: 92 },
     ];
 
     this.merchantRows = [];
@@ -712,7 +737,7 @@ export class HudScene extends Phaser.Scene {
       GAME_HEIGHT / 2 + 196,
       352,
       62,
-      '出发！进入 Phase 5 Boss 决战 ▶',
+      L('LAUNCH PHASE 5 BOSS BATTLE ▶', '出发！进入第 5 阶段首领决战 ▶'),
       'crimson',
       () => {
         this.merchantOverlay.setVisible(false);
@@ -732,7 +757,7 @@ export class HudScene extends Phaser.Scene {
       fill: 0x1b2922,
       border: 0x74c69d,
     });
-    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 205, 'STAGE CLEARED!', {
+    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 205, L('STAGE CLEARED!', '战区通关！'), {
       fontFamily: DISPLAY_FONT,
       fontSize: '34px',
       fontStyle: 'bold',
@@ -753,7 +778,7 @@ export class HudScene extends Phaser.Scene {
       GAME_HEIGHT / 2 + 110,
       306,
       54,
-      '前往机库升级',
+      L('GO TO HANGAR', '前往机库升级'),
       'olive',
       () => this.game.events.emit('game:quitToHangar'),
       '17px'
@@ -765,7 +790,7 @@ export class HudScene extends Phaser.Scene {
       GAME_HEIGHT / 2 + 184,
       306,
       54,
-      '返回战区选关',
+      L('STAGE SELECT', '返回战区选关'),
       'crimson',
       () => this.game.events.emit('game:quitToSelect'),
       '17px'
@@ -780,14 +805,14 @@ export class HudScene extends Phaser.Scene {
     this.hpFill.setFillStyle(ratio > 0.5 ? 0x52b788 : ratio > 0.3 ? 0xe9c46a : 0xe63946);
     this.hpText.setText(`HP ${Math.ceil(data.hp)}/${data.maxHp}`);
     this.starText.setText(`★ ${data.stars}`);
-    this.comboText.setText(data.combo > 1 ? `CHAIN x${data.combo}` : '');
+    this.comboText.setText(data.combo > 1 ? L(`CHAIN x${data.combo}`, `连击 x${data.combo}`) : '');
 
     // Update always-visible skill medallions
     this.lastBombs = data.bombs;
     this.lastShields = data.shields;
     this.lastShieldActive = data.shieldActive;
     this.bombCountText.setText(`x${data.bombs}`);
-    this.shieldCountText.setText(data.shieldActive ? 'ON' : `x${data.shields}`);
+    this.shieldCountText.setText(data.shieldActive ? L('ON', '激活') : `x${data.shields}`);
     this.refreshSkillMedallionStyle();
 
     // Update stacked live buff countdown bars
@@ -822,17 +847,21 @@ export class HudScene extends Phaser.Scene {
       const total = data.bossPartsTotal ?? 0;
       const alive = data.bossPartsAlive ?? 0;
       if (data.bossPhase2) {
-        this.bossPartsText.setText('⚡ 核心本体暴露 · 警惕垂直激光！').setColor('#ffd166');
+        this.bossPartsText
+          .setText(L('⚡ CORE EXPOSED · WATCH FOR VERTICAL LASER!', '⚡ 核心本体暴露 · 警惕垂直激光！'))
+          .setColor('#ffd166');
       } else if (total > 0) {
         const pips = '●'.repeat(alive) + '○'.repeat(Math.max(0, total - alive));
-        this.bossPartsText.setText(`可拆解部件  ${pips}  (${alive}/${total})`).setColor('#ff9b85');
+        this.bossPartsText
+          .setText(L(`TURRETS  ${pips}  (${alive}/${total})`, `可拆解部件  ${pips}  (${alive}/${total})`))
+          .setColor('#ff9b85');
       } else {
         this.bossPartsText.setText('');
       }
     } else {
       this.bossBarGroup.setVisible(false);
       this.phaseBadgeText.parentContainer?.setVisible(true);
-      this.phaseBadgeText.setText(data.phaseStatusText ?? `PHASE ${data.phase} / 5`);
+      this.phaseBadgeText.setText(data.phaseStatusText ?? L(`PHASE ${data.phase} / 5`, `第 ${data.phase} / 5 阶段`));
     }
 
     this.lowHpActive = data.hp > 0 && ratio <= 0.3;
@@ -1041,7 +1070,12 @@ export class HudScene extends Phaser.Scene {
     this.slowMoOverlay.setVisible(false);
     this.slowMoHintPill.setVisible(false);
     this.refreshSkillMedallionStyle();
-    this.failStarsText.setText(`当前阶段：Phase ${payload.phase} / 5   •   已收集：★ ${payload.stars}`);
+    this.failStarsText.setText(
+      L(
+        `Phase ${payload.phase} / 5   •   Collected: ★ ${payload.stars}`,
+        `当前阶段：第 ${payload.phase} / 5 阶段   •   已收集：★ ${payload.stars}`
+      )
+    );
     this.failAdvanceGroup.setVisible(payload.phase < 5);
     this.showOverlayWithFade(this.failOverlay);
   }
@@ -1057,27 +1091,36 @@ export class HudScene extends Phaser.Scene {
     const bombs = payload.bombs ?? this.lastBombs;
     const shields = payload.shields ?? this.lastShields;
 
-    this.merchantStarText.setText(`可用星星（局内+机库）：★ ${stars}`);
+    this.merchantStarText.setText(
+      L(`Available Stars (Run + Hangar): ★ ${stars}`, `可用星星（局内+机库）：★ ${stars}`)
+    );
 
     for (const row of this.merchantRows) {
       const canAfford = stars >= row.cost;
       if (row.id === 'repair') {
         if (isFullHp) {
-          row.handle.label.setText('紧急满血维修  —  已满血 ✓');
+          row.handle.label.setText(L('Emergency Full Repair  —  FULL HP ✓', '紧急满血维修  —  已满血 ✓'));
           row.handle.container.setAlpha(0.42);
         } else {
           row.handle.label.setText(`${row.baseLabel}  —  ★ ${row.cost}`);
           row.handle.container.setAlpha(canAfford ? 1.0 : 0.42);
         }
       } else if (row.id === 'shield') {
-        row.handle.label.setText(`偏转护盾 +1 (当前×${shields})  —  ★ ${row.cost}`);
+        row.handle.label.setText(
+          L(
+            `Deflector Shield +1 (Now ×${shields})  —  ★ ${row.cost}`,
+            `偏转护盾 +1 (当前×${shields})  —  ★ ${row.cost}`
+          )
+        );
         row.handle.container.setAlpha(canAfford ? 1.0 : 0.42);
       } else if (row.id === 'bomb') {
-        row.handle.label.setText(`高爆航弹 +1 (当前×${bombs})  —  ★ ${row.cost}`);
+        row.handle.label.setText(
+          L(`Aerial Bomb +1 (Now ×${bombs})  —  ★ ${row.cost}`, `高爆航弹 +1 (当前×${bombs})  —  ★ ${row.cost}`)
+        );
         row.handle.container.setAlpha(canAfford ? 1.0 : 0.42);
       } else {
         if (payload.overdriveBought) {
-          row.handle.label.setText('Boss战过载弹药 (开局 8s)  —  已装备 ✓');
+          row.handle.label.setText(L('Boss Overdrive Ammo (8s)  —  EQUIPPED ✓', '首领战过载弹药 (开局 8s)  —  已装备 ✓'));
           row.handle.container.setAlpha(0.42);
         } else {
           row.handle.label.setText(`${row.baseLabel}  —  ★ ${row.cost}`);
@@ -1095,14 +1138,16 @@ export class HudScene extends Phaser.Scene {
     this.slowMoHintPill.setVisible(false);
     this.refreshSkillMedallionStyle();
     const m = v.medals;
-    const cardLine = v.unlockedCardName ? `\n🃏 获得王牌卡牌：【${v.unlockedCardName}】` : '';
+    const cardLine = v.unlockedCardName
+      ? L(`\n🃏 Ace Card Unlocked: [${v.unlockedCardName}]`, `\n🃏 获得王牌卡牌：【${v.unlockedCardName}】`)
+      : '';
     this.victoryBodyText.setText(
       `${v.stageName}\n\n` +
-        `本关结算星星：+★ ${v.starsEarned}${cardLine}\n\n` +
-        `${m[0] ? '★' : '☆'} 70% 敌军击毁\n` +
-        `${m[1] ? '★' : '☆'} 100% 敌军全灭\n` +
-        `${m[2] ? '★' : '☆'} 营救全部友军\n` +
-        `${m[3] ? '★' : '☆'} 全程无伤通关`
+        `${L(`Stage Stars Earned: +★ ${v.starsEarned}`, `本关结算星星：+★ ${v.starsEarned}`)}${cardLine}\n\n` +
+        `${m[0] ? '★' : '☆'} ${L('70% Enemies Destroyed', '70% 敌军击毁')}\n` +
+        `${m[1] ? '★' : '☆'} ${L('100% Enemies Destroyed', '100% 敌军全灭')}\n` +
+        `${m[2] ? '★' : '☆'} ${L('All Allies Rescued', '营救全部友军')}\n` +
+        `${m[3] ? '★' : '☆'} ${L('Untouched Clear', '全程无伤通关')}`
     );
     this.showOverlayWithFade(this.victoryOverlay);
   }

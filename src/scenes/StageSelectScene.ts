@@ -2,9 +2,18 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
 import { createCrispText, DISPLAY_FONT, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
+import { L } from '../core/i18n';
 import { startNewRun } from '../core/RunState';
 import { DifficultyId, saveManager } from '../core/SaveManager';
-import { DIFFICULTY_MULT, STAGE_DEFS } from '../data/stages';
+import {
+  DIFFICULTY_MULT,
+  getDiffDesc,
+  getDiffLabel,
+  getStageBiomeLabel,
+  getStageBossName,
+  getStageName,
+  STAGE_DEFS,
+} from '../data/stages';
 import { enterSceneFade, transitionToScene, triggerHaptic } from '../ui/SceneTransition';
 import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
@@ -12,7 +21,7 @@ const DIFFICULTIES: DifficultyId[] = ['easy', 'normal', 'hard', 'hell'];
 
 export class StageSelectScene extends Phaser.Scene {
   private selectedIdx = 0;
-  private diffIdx = 1; // 默认选择「普通」
+  private diffIdx = 1; // Default: Normal
 
   private terrainPreview!: Phaser.GameObjects.TileSprite;
   private stageTitle!: Phaser.GameObjects.Text;
@@ -38,7 +47,7 @@ export class StageSelectScene extends Phaser.Scene {
     bgGfx.fillTriangle(0, 0, 260, 0, GAME_WIDTH, GAME_HEIGHT);
 
     // Top bar
-    createCrispText(this, GAME_WIDTH / 2, 46, '战区简报 · STAGES', {
+    createCrispText(this, GAME_WIDTH / 2, 46, L('WARFRONT BRIEFING', '战区简报'), {
       fontFamily: DISPLAY_FONT,
       fontSize: '30px',
       color: '#f4e4c1',
@@ -55,7 +64,7 @@ export class StageSelectScene extends Phaser.Scene {
       42,
       82,
       36,
-      '← 返回',
+      L('← BACK', '← 返回'),
       'dark',
       () => transitionToScene(this, 'MenuScene'),
       '13px'
@@ -77,9 +86,8 @@ export class StageSelectScene extends Phaser.Scene {
     this.biomeTag = tagPill.label;
 
     this.stageTitle = createCrispText(this, GAME_WIDTH / 2, cardY + 76, '', {
-      fontFamily: 'Georgia, serif',
-      fontSize: '25px',
-      fontStyle: 'bold',
+      fontFamily: DISPLAY_FONT,
+      fontSize: '30px',
       color: '#fff8eb',
       stroke: '#141210',
       strokeThickness: 4,
@@ -131,24 +139,36 @@ export class StageSelectScene extends Phaser.Scene {
       border: 0x8f7a56,
       rivets: false,
     });
-    createCrispText(this, GAME_WIDTH / 2, stripY - 34, '本关 5 阶段作战航线（含奖励补给与战地商人）', {
-      fontFamily: 'sans-serif',
-      fontSize: '12px',
-      color: '#d4c8b0',
-    }).setOrigin(0.5);
+    createCrispText(
+      this,
+      GAME_WIDTH / 2,
+      stripY - 34,
+      L('5-PHASE SORTIE ROUTE (BONUS SUPPLY & FIELD MERCHANT)', '本关 5 阶段作战航线（含奖励补给与战地商人）'),
+      {
+        fontFamily: 'sans-serif',
+        fontSize: '12px',
+        color: '#d4c8b0',
+      }
+    ).setOrigin(0.5);
 
     const line = this.add.graphics();
     line.lineStyle(2, 0xc9a35e, 0.65);
     line.lineBetween(72, stripY + 10, GAME_WIDTH - 72, stripY + 10);
 
-    const icons = ['1\n前锋', '2\n补给★', '3\n突破', '4\n商人🛒', '5\nBOSS'];
+    const icons = [
+      L('1\nFRONT', '1\n前锋'),
+      L('2\nBONUS★', '2\n补给★'),
+      L('3\nASSAULT', '3\n突破'),
+      L('4\nSHOP🛒', '4\n商人🛒'),
+      L('5\nBOSS', '5\n首领'),
+    ];
     const colors = [0x2e3b4a, 0x355228, 0x2e3b4a, 0x6b4c18, 0x732020];
     for (let i = 0; i < 5; i++) {
       const nx = 72 + i * 99;
       this.add.circle(nx, stripY + 10, 24, colors[i]).setStrokeStyle(2, 0xe6c27a);
       createCrispText(this, nx, stripY + 10, icons[i], {
         fontFamily: 'sans-serif',
-        fontSize: '11px',
+        fontSize: '10px',
         fontStyle: 'bold',
         color: '#fff8eb',
         align: 'center',
@@ -162,11 +182,17 @@ export class StageSelectScene extends Phaser.Scene {
       border: 0x8f7a56,
       rivets: false,
     });
-    createCrispText(this, GAME_WIDTH / 2, diffY - 36, '新开局难度选择（开战后本局锁定，不可中途更改）', {
-      fontFamily: 'sans-serif',
-      fontSize: '12px',
-      color: '#d4c8b0',
-    }).setOrigin(0.5);
+    createCrispText(
+      this,
+      GAME_WIDTH / 2,
+      diffY - 36,
+      L('NEW SORTIE DIFFICULTY (LOCKED ONCE DEPLOYED)', '新开局难度选择（开战后本局锁定，不可中途更改）'),
+      {
+        fontFamily: 'sans-serif',
+        fontSize: '12px',
+        color: '#d4c8b0',
+      }
+    ).setOrigin(0.5);
 
     this.diffButtons = [];
     DIFFICULTIES.forEach((d, idx) => {
@@ -176,7 +202,7 @@ export class StageSelectScene extends Phaser.Scene {
         .setStrokeStyle(2, 0x736958)
         .setInteractive({ useHandCursor: true });
       const info = DIFFICULTY_MULT[d];
-      const txt = createCrispText(this, bx, diffY + 2, info.label, {
+      const txt = createCrispText(this, bx, diffY + 2, getDiffLabel(info), {
         fontFamily: 'sans-serif',
         fontSize: '14px',
         fontStyle: 'bold',
@@ -199,7 +225,7 @@ export class StageSelectScene extends Phaser.Scene {
 
     this.diffDescText = createCrispText(this, GAME_WIDTH / 2, diffY + 35, '', {
       fontFamily: 'monospace',
-      fontSize: '12px',
+      fontSize: '11px',
       fontStyle: 'bold',
       color: '#ffd166',
     }).setOrigin(0.5);
@@ -216,7 +242,7 @@ export class StageSelectScene extends Phaser.Scene {
       const mx = 92 + i * 118;
       const mt = createCrispText(this, mx, medalY, '', {
         fontFamily: 'sans-serif',
-        fontSize: '12px',
+        fontSize: '11px',
         fontStyle: 'bold',
         color: '#8c8370',
       }).setOrigin(0.5);
@@ -231,7 +257,7 @@ export class StageSelectScene extends Phaser.Scene {
       bottomY,
       204,
       62,
-      '机库升级',
+      L('HANGAR', '机库升级'),
       'slate',
       () => {
         audioManager.playStarPickup();
@@ -246,7 +272,7 @@ export class StageSelectScene extends Phaser.Scene {
       bottomY,
       232,
       62,
-      '出击 SORTIE ▶',
+      L('LAUNCH SORTIE ▶', '战役出击 ▶'),
       'crimson',
       () => {
         audioManager.playSkill();
@@ -255,7 +281,7 @@ export class StageSelectScene extends Phaser.Scene {
         startNewRun(stage.id, diff);
         transitionToScene(this, 'PhaseMapScene', { fromPhase: 0, toPhase: 1 });
       },
-      '21px'
+      '20px'
     );
 
     this.refreshUI();
@@ -266,9 +292,14 @@ export class StageSelectScene extends Phaser.Scene {
     const diff = DIFFICULTIES[this.diffIdx];
 
     this.terrainPreview.setTexture(stage.terrainKey);
-    this.biomeTag.setText(`STAGE ${stage.id}/${STAGE_DEFS.length}  •  ${stage.biomeLabel}`);
-    this.stageTitle.setText(stage.name);
-    this.bossText.setText(`关底 Boss：${stage.bossName}`);
+    this.biomeTag.setText(
+      L(
+        `STAGE ${stage.id}/${STAGE_DEFS.length}  •  ${getStageBiomeLabel(stage)}`,
+        `第 ${stage.id}/${STAGE_DEFS.length} 关  •  ${getStageBiomeLabel(stage)}`
+      )
+    );
+    this.stageTitle.setText(getStageName(stage));
+    this.bossText.setText(L(`Stage Boss: ${getStageBossName(stage)}`, `关底首领：${getStageBossName(stage)}`));
     this.starBalanceText.setText(`★ ${saveManager.get().stars}`);
 
     this.diffButtons.forEach((btn, idx) => {
@@ -278,10 +309,15 @@ export class StageSelectScene extends Phaser.Scene {
       btn.txt.setColor(selected ? '#fff3b0' : '#bfb5a2');
     });
     const diffInfo = DIFFICULTY_MULT[diff];
-    this.diffDescText.setText(`${diffInfo.label}：${diffInfo.desc}`);
+    this.diffDescText.setText(`${getDiffLabel(diffInfo)}: ${getDiffDesc(diffInfo)}`);
 
     const medals = saveManager.getMedals(stage.id, diff);
-    const labels = ['70% 击毁', '100% 击毁', '全员救援', '无伤通关'];
+    const labels = [
+      L('70% Kills', '70% 击毁'),
+      L('100% Clear', '100% 击毁'),
+      L('All Rescued', '全员救援'),
+      L('Untouched', '无伤通关'),
+    ];
     this.medalTexts.forEach((mt, i) => {
       mt.setText(`${medals[i] ? '★' : '☆'} ${labels[i]}`);
       mt.setColor(medals[i] ? '#ffd166' : '#787061');

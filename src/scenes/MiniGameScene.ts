@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
-import { createCrispText, setupLogicalCamera, toLogicalPoint } from '../config/render';
+import { createCrispText, DISPLAY_FONT, setupLogicalCamera, toLogicalPoint } from '../config/render';
 import { audioManager } from '../core/AudioManager';
+import { L } from '../core/i18n';
 import { activeRun } from '../core/RunState';
 import type { MiniGameKind } from '../debug/DevMenu';
 import { enterSceneFade, transitionToScene } from '../ui/SceneTransition';
@@ -80,15 +81,14 @@ export class MiniGameScene extends Phaser.Scene {
     });
 
     const titles: Record<MiniGameKind, string> = {
-      takeoff: '战前小游戏 · 跑道起飞',
-      refuel: '战中小游戏 · 空中加油对接',
-      landing: '返航小游戏 · 跑道着陆',
+      takeoff: L('PRE-SORTIE · RUNWAY TAKEOFF', '战前小游戏 · 跑道起飞'),
+      refuel: L('MID-AIR REFUELING', '战中小游戏 · 空中加油对接'),
+      landing: L('RETURN · RUNWAY LANDING', '返航小游戏 · 跑道着陆'),
     };
 
     createCrispText(this, GAME_WIDTH / 2 - 36, 54, titles[this.kind], {
-      fontFamily: 'Georgia, serif',
-      fontSize: '23px',
-      fontStyle: 'bold',
+      fontFamily: DISPLAY_FONT,
+      fontSize: '26px',
       color: '#f4e4c1',
       stroke: '#18120c',
       strokeThickness: 4,
@@ -101,7 +101,7 @@ export class MiniGameScene extends Phaser.Scene {
       54,
       86,
       36,
-      '跳过 ⏭',
+      L('SKIP ⏭', '跳过 ⏭'),
       'brass',
       () => this.exitToNext(),
       '13px'
@@ -110,7 +110,7 @@ export class MiniGameScene extends Phaser.Scene {
 
     this.statusText = createCrispText(this, GAME_WIDTH / 2, 98, '', {
       fontFamily: 'sans-serif',
-      fontSize: '14px',
+      fontSize: '13px',
       color: '#ffd166',
       align: 'center',
     }).setOrigin(0.5);
@@ -125,27 +125,30 @@ export class MiniGameScene extends Phaser.Scene {
 
     // Vintage Brass Retry overlay (shown on failure)
     this.retryGroup = this.add.container(0, 0).setDepth(60).setVisible(false);
-    const dim = this.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0b0907, 0.78)
-      .setInteractive();
+    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0b0907, 0.78);
     const card = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 390, 200, {
       fill: 0x1e1914,
       border: 0xd4a359,
       alpha: 0.98,
     });
-    const failTitle = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 42, '操作失误 · 可无限重来或跳过', {
-      fontFamily: 'Georgia, serif',
-      fontSize: '21px',
-      fontStyle: 'bold',
-      color: '#ff8a8a',
-    }).setOrigin(0.5);
+    const failTitle = createCrispText(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 - 42,
+      L('MISSED · RETRY OR SKIP', '操作失误 · 可无限重来或跳过'),
+      {
+        fontFamily: DISPLAY_FONT,
+        fontSize: '24px',
+        color: '#ff8a8a',
+      }
+    ).setOrigin(0.5);
     const retryBtn = createBrassButton(
       this,
       GAME_WIDTH / 2 - 88,
       GAME_HEIGHT / 2 + 32,
       154,
       50,
-      '重来 RETRY',
+      L('RETRY', '重来'),
       'crimson',
       () => this.scene.restart({ kind: this.kind, nextScene: this.nextScene }),
       '15px'
@@ -156,7 +159,7 @@ export class MiniGameScene extends Phaser.Scene {
       GAME_HEIGHT / 2 + 32,
       154,
       50,
-      '跳过 SKIP',
+      L('SKIP', '跳过'),
       'slate',
       () => this.exitToNext(),
       '15px'
@@ -166,7 +169,9 @@ export class MiniGameScene extends Phaser.Scene {
   }
 
   private setupTakeoff(): void {
-    this.statusText.setText('按住屏幕加速滑跑，指针进入绿色拉升区松手起飞！');
+    this.statusText.setText(
+      L('Hold to accelerate, release in the green lift zone!', '按住屏幕加速滑跑，指针进入绿色拉升区松手起飞！')
+    );
     // Runway strip
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 40, 160, 740, 0x3a362e);
     for (let y = 180; y < 860; y += 64) {
@@ -199,7 +204,9 @@ export class MiniGameScene extends Phaser.Scene {
     if (this.throttle >= 0.64 && this.throttle <= 0.9) {
       audioManager.playSkill();
       activeRun.openingShield = true;
-      this.statusText.setText('PERFECT 起飞！获得开局偏转护盾！').setColor('#74c69d');
+      this.statusText
+        .setText(L('PERFECT TAKEOFF! Opening Shield granted!', '完美起飞！获得开局偏转护盾！'))
+        .setColor('#74c69d');
       const pBase = getTextureBaseScale(this, TEXTURES.PLAYER_LEVEL);
       this.tweens.add({ targets: this.plane, y: 120, scale: 1.8 * pBase, duration: 750, ease: 'Cubic.easeIn' });
       this.time.delayedCall(950, () => this.exitToNext());
@@ -210,7 +217,12 @@ export class MiniGameScene extends Phaser.Scene {
   }
 
   private setupRefuel(): void {
-    this.statusText.setText('拖拽战机将机头保持在加油机绿色对接圈内 2.2 秒！');
+    this.statusText.setText(
+      L(
+        'Drag to hold your nose inside the green tanker ring for 2.2s!',
+        '拖拽战机将机头保持在加油机绿色对接圈内 2.2 秒！'
+      )
+    );
     const tankerBase = getTextureBaseScale(this, TEXTURES.ENEMY_SUPPLY);
     const pBase = getTextureBaseScale(this, TEXTURES.PLAYER_LEVEL);
     this.tankerSprite = this.add
@@ -236,7 +248,9 @@ export class MiniGameScene extends Phaser.Scene {
   }
 
   private setupLanding(): void {
-    this.statusText.setText('左右拖拽对准绿色跑道中线平稳着陆！');
+    this.statusText.setText(
+      L('Drag left/right to align with the green runway centerline!', '左右拖拽对准绿色跑道中线平稳着陆！')
+    );
     this.runwayGroup = this.add.container(this.runwayCenterX, this.runwayY);
     const rBg = this.add.rectangle(0, 0, 136, 260, 0x3a362e).setStrokeStyle(3, 0x52b788);
     const rLine = this.add.rectangle(0, 0, 6, 220, 0x74c69d, 0.9);
@@ -288,7 +302,9 @@ export class MiniGameScene extends Phaser.Scene {
         audioManager.playSkill();
         activeRun.carryHpRatio = 1.0;
         activeRun.openingOverdrive = true;
-        this.statusText.setText('空中加油成功！血量回满 + 过载弹药就绪！').setColor('#74c69d');
+        this.statusText
+          .setText(L('REFUEL COMPLETE! Full HP + Overdrive ready!', '空中加油成功！血量回满 + 过载弹药就绪！'))
+          .setColor('#74c69d');
         this.time.delayedCall(950, () => this.exitToNext());
       } else if (this.refuelTimer <= 0) {
         this.finished = true;
@@ -307,7 +323,9 @@ export class MiniGameScene extends Phaser.Scene {
         if (offset <= 58) {
           audioManager.playSkill();
           activeRun.bonusStarMult = 1.2;
-          this.statusText.setText('PERFECT 着陆！本关星星额外 +20%！').setColor('#74c69d');
+          this.statusText
+            .setText(L('PERFECT LANDING! +20% Stage Stars!', '完美着陆！本关星星额外 +20%！'))
+            .setColor('#74c69d');
           this.time.delayedCall(950, () => this.exitToNext());
         } else {
           audioManager.playPlayerHurt();
