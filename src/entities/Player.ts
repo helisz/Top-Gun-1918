@@ -47,8 +47,17 @@ export class Player {
   private fireCooldown = 0;
   private smokeTimer = 0;
   private bankSmoothVx = 0;
+  private readonly sceneRef: Phaser.Scene;
+  private bankTextures: { l2: string; l1: string; level: string; r1: string; r2: string } = {
+    l2: TEXTURES.PLAYER_BANK_L2,
+    l1: TEXTURES.PLAYER_BANK_L1,
+    level: TEXTURES.PLAYER_LEVEL,
+    r1: TEXTURES.PLAYER_BANK_R1,
+    r2: TEXTURES.PLAYER_BANK_R2,
+  };
 
   constructor(scene: Phaser.Scene) {
+    this.sceneRef = scene;
     this.x = GAME_WIDTH / 2;
     this.y = GAME_HEIGHT * 0.78;
 
@@ -105,7 +114,7 @@ export class Player {
       megaBomb: number;
       shield: number;
     },
-    plane: { hpBonus: number; fireRateMult: number; hasRearGunner: boolean },
+    plane: { id?: string; hpBonus: number; fireRateMult: number; hasRearGunner: boolean },
     equippedCards: string[] = []
   ): void {
     this.mainCannonLevel = upgrades.mainCannon;
@@ -119,6 +128,37 @@ export class Player {
     this.hasRearGunner = plane.hasRearGunner;
     this.coreRadius = equippedCards.includes('baron_camo') ? 4 : 5;
     this.forceArmorPiercing = equippedCards.includes('piercing_rounds');
+
+    const pick = (key: string, fallback: string) => (this.sceneRef.textures.exists(key) ? key : fallback);
+    if (plane.id === 'spad') {
+      this.bankTextures = {
+        l2: pick(TEXTURES.SPAD_BANK_L2, TEXTURES.PLAYER_BANK_L2),
+        l1: pick(TEXTURES.SPAD_BANK_L1, TEXTURES.PLAYER_BANK_L1),
+        level: pick(TEXTURES.SPAD_LEVEL, TEXTURES.PLAYER_LEVEL),
+        r1: pick(TEXTURES.SPAD_BANK_R1, TEXTURES.PLAYER_BANK_R1),
+        r2: pick(TEXTURES.SPAD_BANK_R2, TEXTURES.PLAYER_BANK_R2),
+      };
+    } else if (plane.id === 'bristol') {
+      this.bankTextures = {
+        l2: pick(TEXTURES.BRISTOL_BANK_L2, TEXTURES.PLAYER_BANK_L2),
+        l1: pick(TEXTURES.BRISTOL_BANK_L1, TEXTURES.PLAYER_BANK_L1),
+        level: pick(TEXTURES.BRISTOL_LEVEL, TEXTURES.PLAYER_LEVEL),
+        r1: pick(TEXTURES.BRISTOL_BANK_R1, TEXTURES.PLAYER_BANK_R1),
+        r2: pick(TEXTURES.BRISTOL_BANK_R2, TEXTURES.PLAYER_BANK_R2),
+      };
+    } else {
+      this.bankTextures = {
+        l2: TEXTURES.PLAYER_BANK_L2,
+        l1: TEXTURES.PLAYER_BANK_L1,
+        level: TEXTURES.PLAYER_LEVEL,
+        r1: TEXTURES.PLAYER_BANK_R1,
+        r2: TEXTURES.PLAYER_BANK_R2,
+      };
+    }
+    this.rig.setTexture(this.bankTextures.level);
+    const wingBase = getTextureBaseScale(this.sceneRef, this.bankTextures.level);
+    this.wingmanLeft.setTexture(this.bankTextures.level).setScale(0.62 * wingBase);
+    this.wingmanRight.setTexture(this.bankTextures.level).setScale(0.62 * wingBase);
   }
 
   public reset(hpRatio = 1.0): void {
@@ -224,19 +264,19 @@ export class Player {
     // 5-state banking keyframe selection with slight smoothing
     this.bankSmoothVx = Phaser.Math.Linear(this.bankSmoothVx, vx, Math.min(1, rawDtSec * 16));
     let bankState: PlayerBankState = 'LEVEL';
-    let tex: string = TEXTURES.PLAYER_LEVEL;
+    let tex: string = this.bankTextures.level;
     if (this.bankSmoothVx < -340) {
       bankState = 'BANK_LEFT_MAX';
-      tex = TEXTURES.PLAYER_BANK_L2;
+      tex = this.bankTextures.l2;
     } else if (this.bankSmoothVx < -90) {
       bankState = 'BANK_LEFT';
-      tex = TEXTURES.PLAYER_BANK_L1;
+      tex = this.bankTextures.l1;
     } else if (this.bankSmoothVx > 340) {
       bankState = 'BANK_RIGHT_MAX';
-      tex = TEXTURES.PLAYER_BANK_R2;
+      tex = this.bankTextures.r2;
     } else if (this.bankSmoothVx > 90) {
       bankState = 'BANK_RIGHT';
-      tex = TEXTURES.PLAYER_BANK_R1;
+      tex = this.bankTextures.r1;
     }
 
     this.rig.setTexture(tex);

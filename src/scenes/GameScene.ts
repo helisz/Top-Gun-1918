@@ -547,7 +547,13 @@ export class GameScene extends Phaser.Scene {
       const diff = DIFFICULTY_MULT[activeRun.difficulty];
       const stageScale = 1 + (this.stageDef.id - 1) * 0.22;
       const bossTint = Phaser.Display.Color.HexStringToColor(this.stageDef.accentHex).color;
-      this.boss.spawn(getStageBossName(this.stageDef), diff.hpMult * stageScale, diff.bulletSpeedMult, bossTint);
+      this.boss.spawn(
+        getStageBossName(this.stageDef),
+        diff.hpMult * stageScale,
+        diff.bulletSpeedMult,
+        bossTint,
+        this.stageDef.bossHullKey
+      );
     }
 
     this.emitHud();

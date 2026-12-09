@@ -45,8 +45,10 @@ export class PoolManager {
   public readonly powerUps: PowerUpPickup[] = [];
   private readonly vfxPool: PooledVfx[] = [];
   private readonly craters: PooledCrater[] = [];
+  private readonly sceneRef: Phaser.Scene;
 
   constructor(scene: Phaser.Scene) {
+    this.sceneRef = scene;
     for (let i = 0; i < 120; i++) {
       this.playerBullets.push(new Bullet(scene, true));
     }
@@ -197,6 +199,7 @@ export class PoolManager {
 
   public spawnSpark(x: number, y: number, ricochet: boolean): void {
     const count = ricochet ? 4 : 5;
+    const sparkBase = getTextureBaseScale(this.sceneRef, TEXTURES.PARTICLE_SPARK);
     for (let n = 0; n < count; n++) {
       const p = this.acquireVfx();
       if (!p) return;
@@ -207,8 +210,8 @@ export class PoolManager {
       p.vy = Math.sin(angle) * speed;
       p.age = 0;
       p.life = 0.16 + Math.random() * 0.1;
-      p.startScale = ricochet ? 0.9 : 1.1;
-      p.endScale = 0.1;
+      p.startScale = (ricochet ? 0.9 : 1.1) * sparkBase;
+      p.endScale = 0.1 * sparkBase;
       p.startAlpha = 1;
       p.sprite
         .setTexture(TEXTURES.PARTICLE_SPARK)
@@ -224,13 +227,14 @@ export class PoolManager {
   public spawnSmoke(x: number, y: number, dark: boolean, upward = false): void {
     const p = this.acquireVfx();
     if (!p) return;
+    const smokeBase = getTextureBaseScale(this.sceneRef, TEXTURES.PARTICLE_SMOKE);
     p.active = true;
     p.vx = (Math.random() - 0.5) * 26;
     p.vy = upward ? -(52 + Math.random() * 44) : 45 + Math.random() * 35;
     p.age = 0;
     p.life = dark ? 0.58 : 0.44;
-    p.startScale = 0.45;
-    p.endScale = 1.5;
+    p.startScale = 0.45 * smokeBase;
+    p.endScale = 1.5 * smokeBase;
     p.startAlpha = dark ? 0.68 : 0.44;
     p.sprite
       .setTexture(TEXTURES.PARTICLE_SMOKE)
@@ -245,6 +249,7 @@ export class PoolManager {
   /** Spawns small armor/wood debris shards bursting upward when Boss Phase 2 hull is hit. */
   public spawnHullDebris(x: number, y: number): void {
     const colors = [0x4a4238, 0x2b2622, 0xc9a35e];
+    const sparkBase = getTextureBaseScale(this.sceneRef, TEXTURES.PARTICLE_SPARK);
     for (let i = 0; i < 3; i++) {
       const p = this.acquireVfx();
       if (!p) return;
@@ -253,8 +258,8 @@ export class PoolManager {
       p.vy = -(115 + Math.random() * 135);
       p.age = 0;
       p.life = 0.3 + Math.random() * 0.16;
-      p.startScale = 0.75 + Math.random() * 0.4;
-      p.endScale = 0.2;
+      p.startScale = (0.75 + Math.random() * 0.4) * sparkBase;
+      p.endScale = 0.2 * sparkBase;
       p.startAlpha = 0.95;
       p.sprite
         .setTexture(TEXTURES.PARTICLE_SPARK)
@@ -269,6 +274,8 @@ export class PoolManager {
 
   public spawnExplosion(x: number, y: number, large: boolean): void {
     // Additive glow core (cheap HD-2D flash substitute)
+    const glowBase = getTextureBaseScale(this.sceneRef, TEXTURES.PARTICLE_GLOW);
+    const smokeBase = getTextureBaseScale(this.sceneRef, TEXTURES.PARTICLE_SMOKE);
     const core = this.acquireVfx();
     if (core) {
       core.active = true;
@@ -276,8 +283,8 @@ export class PoolManager {
       core.vy = 0;
       core.age = 0;
       core.life = large ? 0.34 : 0.22;
-      core.startScale = large ? 1.1 : 0.6;
-      core.endScale = large ? 3.2 : 1.9;
+      core.startScale = (large ? 1.1 : 0.6) * glowBase;
+      core.endScale = (large ? 3.2 : 1.9) * glowBase;
       core.startAlpha = 0.95;
       core.sprite
         .setTexture(TEXTURES.PARTICLE_GLOW)
@@ -301,8 +308,8 @@ export class PoolManager {
       p.vy = Math.sin(angle) * speed;
       p.age = 0;
       p.life = large ? 0.52 : 0.36;
-      p.startScale = large ? 0.9 : 0.55;
-      p.endScale = large ? 2.1 : 1.3;
+      p.startScale = (large ? 0.9 : 0.55) * smokeBase;
+      p.endScale = (large ? 2.1 : 1.3) * smokeBase;
       p.startAlpha = 0.8;
       p.sprite
         .setTexture(TEXTURES.PARTICLE_SMOKE)

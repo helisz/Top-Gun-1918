@@ -31,6 +31,7 @@ export interface StageDef {
   biomeLabelZh: string;
   bossNameEn: string;
   bossNameZh: string;
+  bossHullKey: string;
   accentHex: string;
   bgTint: number;
   terrainKey: string;
@@ -144,6 +145,7 @@ export const STAGE_DEFS: StageDef[] = [
     biomeLabelZh: '湿地战壕',
     bossNameEn: 'Gotha G.V Heavy Bomber',
     bossNameZh: 'Gotha G.V 轰炸机',
+    bossHullKey: 'boss_hull',
     accentHex: '#d4a359',
     bgTint: 0x3a3b2c,
     terrainKey: 'terrain_wetland',
@@ -162,6 +164,7 @@ export const STAGE_DEFS: StageDef[] = [
     biomeLabelZh: '北海海战',
     bossNameEn: 'Dreadnought Battleship',
     bossNameZh: '无畏级战列舰',
+    bossHullKey: 'boss_hull_dreadnought',
     accentHex: '#4ea8de',
     bgTint: 0x1b3b5a,
     terrainKey: 'terrain_ocean',
@@ -180,6 +183,7 @@ export const STAGE_DEFS: StageDef[] = [
     biomeLabelZh: '城市 1 · 古城',
     bossNameEn: 'Siege Railgun Train',
     bossNameZh: '古城轨道重炮列车',
+    bossHullKey: 'boss_hull_train',
     accentHex: '#e07a5f',
     bgTint: 0x4a3f35,
     terrainKey: 'terrain_city_marne',
@@ -198,6 +202,7 @@ export const STAGE_DEFS: StageDef[] = [
     biomeLabelZh: '热带雨林',
     bossNameEn: 'Armored River Flagship',
     bossNameZh: '丛林装甲炮艇旗舰',
+    bossHullKey: 'boss_hull_gunboat',
     accentHex: '#52b788',
     bgTint: 0x1e3a28,
     terrainKey: 'terrain_jungle',
@@ -216,6 +221,7 @@ export const STAGE_DEFS: StageDef[] = [
     biomeLabelZh: '沙漠铁路',
     bossNameEn: 'Desert Armored Train',
     bossNameZh: '沙漠巨型装甲列车',
+    bossHullKey: 'boss_hull_train',
     accentHex: '#f4a261',
     bgTint: 0x7a5c38,
     terrainKey: 'terrain_desert',
@@ -234,6 +240,7 @@ export const STAGE_DEFS: StageDef[] = [
     biomeLabelZh: '城市 2 · 雾都',
     bossNameEn: 'Twin Zeppelin Raiders',
     bossNameZh: '雾都双联齐柏林艇',
+    bossHullKey: 'boss_hull_twin_zeppelin',
     accentHex: '#98b4c4',
     bgTint: 0x2a323b,
     terrainKey: 'terrain_city_london',
@@ -252,6 +259,7 @@ export const STAGE_DEFS: StageDef[] = [
     biomeLabelZh: '熔岩火山',
     bossNameEn: 'Furnace Fortress Airship',
     bossNameZh: '“熔炉”要塞飞艇',
+    bossHullKey: 'boss_hull_furnace',
     accentHex: '#ff6b35',
     bgTint: 0x2e211e,
     terrainKey: 'terrain_volcano',
@@ -270,6 +278,7 @@ export const STAGE_DEFS: StageDef[] = [
     biomeLabelZh: '钢铁夜袭',
     bossNameEn: 'Super Zeppelin Fortress',
     bossNameZh: '超级齐柏林堡垒',
+    bossHullKey: 'boss_hull_super_zeppelin',
     accentHex: '#c77dff',
     bgTint: 0x16192b,
     terrainKey: 'terrain_ruhr_night',

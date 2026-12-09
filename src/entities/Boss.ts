@@ -131,7 +131,13 @@ export class Boss {
     return [this.hull, ...this.parts.map((p) => p.sprite)];
   }
 
-  public spawn(name: string, hpMult: number, bulletSpeedMult: number, tint = 0xffffff): void {
+  public spawn(
+    name: string,
+    hpMult: number,
+    bulletSpeedMult: number,
+    tint = 0xffffff,
+    hullKey: string = TEXTURES.BOSS_HULL
+  ): void {
     this.active = true;
     this.name = name;
     this.x = GAME_WIDTH / 2;
@@ -151,8 +157,10 @@ export class Boss {
     this.laserCycle = 0;
     this.laserBeams = [];
 
-    const hullBase = getTextureBaseScale(this.sceneRef, TEXTURES.BOSS_HULL);
+    const resolvedHullKey = this.sceneRef.textures.exists(hullKey) ? hullKey : TEXTURES.BOSS_HULL;
+    const hullBase = getTextureBaseScale(this.sceneRef, resolvedHullKey);
     this.hull
+      .setTexture(resolvedHullKey)
       .setScale(hullBase)
       .setPosition(this.x, this.y)
       .setVisible(true);

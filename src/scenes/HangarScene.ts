@@ -15,6 +15,7 @@ import {
 } from '../data/upgrades';
 import { enterSceneFade, transitionToScene, triggerHaptic } from '../ui/SceneTransition';
 import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 type HangarTab = 'upgrades' | 'cards';
 
@@ -116,21 +117,48 @@ export class HangarScene extends Phaser.Scene {
   private renderUpgradesTab(): void {
     const save = saveManager.get();
 
-    const planeY = 176;
+    const planeY = 192;
+    const planeTexMap: Record<string, string> = {
+      camel: TEXTURES.PLAYER_LEVEL,
+      spad: TEXTURES.SPAD_LEVEL,
+      bristol: TEXTURES.BRISTOL_LEVEL,
+    };
+
     PLANE_DEFS.forEach((p, idx) => {
       const px = 98 + idx * 172;
       const unlocked = save.unlockedPlanes.includes(p.id);
       const selected = save.selectedPlane === p.id;
 
-      const panel = createBrassPanel(this, px, planeY, 160, 90, {
+      const panel = createBrassPanel(this, px, planeY, 160, 128, {
         fill: selected ? 0x263d2f : 0x221e1a,
         border: selected ? 0x74c69d : unlocked ? 0xc9a35e : 0x5c5243,
         rivets: false,
       });
 
-      const nameTxt = createCrispText(this, px, planeY - 22, `${p.name}\n(${getPlaneNation(p)})`, {
+      // Aircraft preview sprite right in the hangar card
+      const texKey = this.textures.exists(planeTexMap[p.id]) ? planeTexMap[p.id] : TEXTURES.PLAYER_LEVEL;
+      const baseScale = getTextureBaseScale(this, texKey);
+      const previewHalo = this.add.circle(px, planeY - 22, 27, selected ? 0x52b788 : 0xd4a359, selected ? 0.2 : 0.08);
+      const previewImg = this.add
+        .image(px, planeY - 22, texKey)
+        .setScale(baseScale * 0.86)
+        .setAlpha(unlocked ? 1 : 0.62);
+      if (!unlocked) {
+        previewImg.setTint(0x9ea3a8);
+      } else if (selected) {
+        this.tweens.add({
+          targets: previewImg,
+          y: planeY - 26,
+          duration: 1100,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+
+      const nameTxt = createCrispText(this, px, planeY + 20, `${p.name} (${getPlaneNation(p)})`, {
         fontFamily: 'monospace',
-        fontSize: '12px',
+        fontSize: '10px',
         fontStyle: 'bold',
         color: '#fff8eb',
         align: 'center',
@@ -139,7 +167,7 @@ export class HangarScene extends Phaser.Scene {
       const statusTxt = createCrispText(
         this,
         px,
-        planeY + 20,
+        planeY + 44,
         selected
           ? L('✓ ACTIVE', '✓ 已出战')
           : unlocked
@@ -153,7 +181,7 @@ export class HangarScene extends Phaser.Scene {
         }
       ).setOrigin(0.5);
 
-      const hit = this.add.rectangle(px, planeY, 160, 90, 0x000000, 0).setInteractive({ useHandCursor: true });
+      const hit = this.add.rectangle(px, planeY, 160, 128, 0x000000, 0).setInteractive({ useHandCursor: true });
       hit.on('pointerdown', () => {
         audioManager.unlock();
         if (unlocked) {
@@ -169,35 +197,41 @@ export class HangarScene extends Phaser.Scene {
         } else {
           audioManager.playUiDeny();
           triggerHaptic(8);
-          this.tweens.add({ targets: [panel, nameTxt, statusTxt], x: '+=5', duration: 40, yoyo: true, repeat: 1 });
+          this.tweens.add({
+            targets: [panel, previewHalo, previewImg, nameTxt, statusTxt],
+            x: '+=5',
+            duration: 40,
+            yoyo: true,
+            repeat: 1,
+          });
         }
       });
 
-      this.rowGroup.add([panel, nameTxt, statusTxt, hit]);
+      this.rowGroup.add([panel, previewHalo, previewImg, nameTxt, statusTxt, hit]);
     });
 
-    const startY = 282;
+    const startY = 312;
     UPGRADE_DEFS.forEach((def, idx) => {
-      const y = startY + idx * 102;
+      const y = startY + idx * 96;
       const lvl = save.upgrades[def.key];
       const isMax = lvl >= def.maxLevel;
       const cost = getUpgradeCost(def, lvl);
       const canBuy = !isMax && save.stars >= cost;
 
-      const panel = createBrassPanel(this, GAME_WIDTH / 2, y, 496, 90, {
+      const panel = createBrassPanel(this, GAME_WIDTH / 2, y, 496, 86, {
         fill: 0x221f1b,
         border: 0x8f7a56,
         rivets: true,
       });
 
-      const title = createCrispText(this, 38, y - 34, `${getUpgradeLabel(def)}   Lv.${lvl}/${def.maxLevel}`, {
+      const title = createCrispText(this, 38, y - 32, `${getUpgradeLabel(def)}   Lv.${lvl}/${def.maxLevel}`, {
         fontFamily: 'sans-serif',
         fontSize: '16px',
         fontStyle: 'bold',
         color: '#f4e4c1',
       });
 
-      const desc = createCrispText(this, 38, y - 10, getUpgradeDesc(def), {
+      const desc = createCrispText(this, 38, y - 9, getUpgradeDesc(def), {
         fontFamily: 'sans-serif',
         fontSize: '11px',
         color: '#b8ad98',
@@ -206,10 +240,10 @@ export class HangarScene extends Phaser.Scene {
       const pips = this.add.graphics();
       for (let i = 0; i < def.maxLevel; i++) {
         pips.fillStyle(i < lvl ? 0xffb703 : 0x3b352d, 1);
-        pips.fillRoundedRect(38 + i * 24, y + 16, 18, 9, 2);
+        pips.fillRoundedRect(38 + i * 24, y + 15, 18, 9, 2);
         if (i < lvl) {
           pips.fillStyle(0xfff3b0, 0.5);
-          pips.fillRect(39 + i * 24, y + 17, 16, 3);
+          pips.fillRect(39 + i * 24, y + 16, 16, 3);
         }
       }
 
