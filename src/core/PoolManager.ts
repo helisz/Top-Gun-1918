@@ -50,7 +50,7 @@ export class PoolManager {
     for (let i = 0; i < 120; i++) {
       this.playerBullets.push(new Bullet(scene, true));
     }
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 280; i++) {
       this.enemyBullets.push(new Bullet(scene, false));
     }
     for (let i = 0; i < 56; i++) {
@@ -87,6 +87,7 @@ export class PoolManager {
       const sprite = scene.add
         .image(-100, -100, TEXTURES.CRATER)
         .setScale(craterScale)
+        .setAlpha(0.78)
         .setDepth(DEPTH.GROUND_CRATERS)
         .setVisible(false);
       this.craters.push({ sprite, active: false });

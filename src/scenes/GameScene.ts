@@ -80,6 +80,7 @@ export class GameScene extends Phaser.Scene {
   };
 
   private readonly terrainScrollSpeed = 62;
+  private terrainTileScale = 1;
   private visibilityHandler!: () => void;
 
   constructor() {
@@ -106,34 +107,35 @@ export class GameScene extends Phaser.Scene {
     this.worldCam.setBackgroundColor(this.stageDef.bgTint);
     this.actionCam = setupLogicalCamera(this.cameras.add(0, 0, this.scale.width, this.scale.height), true);
 
-    // 2. Biome Terrain & Low Parallax Clouds
-    const terrainTileScale = getTextureBaseScale(this, this.stageDef.terrainKey);
+    // 2. Biome Terrain & Low Parallax Clouds (darkened for strong figure-ground contrast)
+    this.terrainTileScale = getTextureBaseScale(this, this.stageDef.terrainKey);
     this.terrain = this.add
       .tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, this.stageDef.terrainKey)
-      .setTileScale(terrainTileScale)
+      .setTileScale(this.terrainTileScale)
+      .setTint(0x9e9ea6)
       .setDepth(DEPTH.GROUND_TERRAIN);
     this.actionCam.ignore(this.terrain);
 
     // Initialize Light2D (strict 6-light cap on terrain only) + HD-2D PostFX on worldCam
     if (this.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer) {
       const ambientByBiome: Record<string, number> = {
-        ruhr_night: 0x6b7aa1,
-        city_london: 0x7c8aa6,
-        volcano: 0xc29b8a,
-        ocean: 0xb8cde0,
-        desert: 0xe6d6bc,
-        jungle: 0xb8ccb5,
-        city_marne: 0xd4c9b8,
-        wetland: 0xd8d5c8,
+        ruhr_night: 0x566485,
+        city_london: 0x62708c,
+        volcano: 0x99796c,
+        ocean: 0x869db5,
+        desert: 0xa89b84,
+        jungle: 0x849982,
+        city_marne: 0x9c9284,
+        wetland: 0x9e9b8f,
       };
-      this.lights.enable().setAmbientColor(ambientByBiome[this.stageDef.biome] ?? 0xc8c5b8);
-      this.playerLight = this.lights.addLight(GAME_WIDTH / 2, GAME_HEIGHT * 0.78, 220, 0xffd28a, 1.05);
+      this.lights.enable().setAmbientColor(ambientByBiome[this.stageDef.biome] ?? 0x949288);
+      this.playerLight = this.lights.addLight(GAME_WIDTH / 2, GAME_HEIGHT * 0.78, 200, 0xffd28a, 0.68);
       this.accentLight = this.lights.addLight(
         GAME_WIDTH / 2,
         220,
-        260,
+        240,
         this.stageDef.hasSearchlight ? 0xdbeeff : 0xffaa55,
-        this.stageDef.hasSearchlight ? 1.25 : 0.7
+        this.stageDef.hasSearchlight ? 0.85 : 0.45
       );
       for (let i = 0; i < 4; i++) {
         const l = this.lights.addLight(-500, -500, 190, 0xff8c2b, 0);
@@ -148,6 +150,7 @@ export class GameScene extends Phaser.Scene {
       const c = this.add
         .image(Math.random() * GAME_WIDTH, (GAME_HEIGHT / 4) * i, TEXTURES.CLOUD)
         .setDepth(DEPTH.LOW_CLOUDS)
+        .setAlpha(0.42)
         .setScale((1.4 + Math.random() * 0.9) * cloudBase);
       this.clouds.push(c);
       this.actionCam.ignore(c);
@@ -1020,7 +1023,10 @@ export class GameScene extends Phaser.Scene {
     audioManager.playExplosion(isGround);
 
     if (isGround) {
-      this.pools.spawnCrater(x, y);
+      const biome = this.stageDef.biome;
+      if (biome === 'city_marne' || biome === 'city_london' || biome === 'volcano' || biome === 'ruhr_night') {
+        this.pools.spawnCrater(x, y);
+      }
       this.hitstopTimer = 0.03;
       this.actionCam.shake(150, 0.008);
       this.worldCam.shake(150, 0.008);
@@ -1060,12 +1066,12 @@ export class GameScene extends Phaser.Scene {
     this.worldCam.shake(480, 0.024);
     audioManager.playExplosion(true);
 
-    for (let i = 0; i < 18; i++) {
-      this.pools.spawnStar(this.boss.x + (Math.random() - 0.5) * 140, this.boss.y + (Math.random() - 0.5) * 70, 2);
+    for (let i = 0; i < 24; i++) {
+      this.pools.spawnStar(this.boss.x + (Math.random() - 0.5) * 320, this.boss.y + (Math.random() - 0.5) * 140, 2);
     }
-    for (let i = 0; i < 5; i++) {
-      const ex = this.boss.x + (Math.random() - 0.5) * 160;
-      const ey = this.boss.y + (Math.random() - 0.5) * 60;
+    for (let i = 0; i < 10; i++) {
+      const ex = this.boss.x + (Math.random() - 0.5) * 340;
+      const ey = this.boss.y + (Math.random() - 0.5) * 130;
       this.pools.spawnExplosion(ex, ey, true);
       this.triggerLightFlash(ex, ey, 320, 0xffaa33, 0.65);
     }
@@ -1178,7 +1184,8 @@ export class GameScene extends Phaser.Scene {
     this.syncHd2dPipeline();
 
     // 1. Scroll Biome Terrain & Low Clouds + HD-2D God Rays, Searchlights & Ambient Air Motes
-    this.terrain.tilePositionY -= this.terrainScrollSpeed * dtSec;
+    // Divide by terrainTileScale because Phaser TileSprite.tilePositionY is in unscaled texture px
+    this.terrain.tilePositionY -= (this.terrainScrollSpeed / this.terrainTileScale) * dtSec;
     for (const c of this.clouds) {
       c.y += this.terrainScrollSpeed * 1.35 * dtSec;
       if (c.y > GAME_HEIGHT + 90) {

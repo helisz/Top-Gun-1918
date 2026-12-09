@@ -62,16 +62,16 @@ void main() {
 
   // Subtle warm bloom lift on bright highlights (puddles, magma cracks, streetlights)
   float luma = dot(color.rgb, vec3(0.299, 0.587, 0.114));
-  float highlight = smoothstep(0.55, 0.95, luma);
-  color.rgb += color.rgb * highlight * 0.16;
+  float highlight = smoothstep(0.62, 0.96, luma);
+  color.rgb += color.rgb * highlight * 0.07;
 
-  // Subtle biome color grading tint
-  color.rgb = mix(color.rgb, color.rgb * uTintColor, 0.22);
+  // Subtle biome color grading tint & contrast darkening so action-layer aircraft pop
+  color.rgb = mix(color.rgb, color.rgb * uTintColor, 0.24) * 0.86;
 
   // Soft 1918 filmic vignette
   vec2 centered = uv - 0.5;
   float dist = length(centered * vec2(1.15, 1.0));
-  float vig = smoothstep(0.42, 0.88, dist) * uVignetteStrength;
+  float vig = smoothstep(0.40, 0.86, dist) * uVignetteStrength;
   color.rgb *= (1.0 - vig);
 
   gl_FragColor = color;
