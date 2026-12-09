@@ -5,6 +5,7 @@ import { audioManager } from '../core/AudioManager';
 import { saveManager } from '../core/SaveManager';
 import { ACE_CARD_DEFS, MAX_EQUIPPED_CARDS } from '../data/aceCards';
 import { getUpgradeCost, PLANE_DEFS, UPGRADE_DEFS } from '../data/upgrades';
+import { enterSceneFade, transitionToScene, triggerHaptic } from '../ui/SceneTransition';
 import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
 type HangarTab = 'upgrades' | 'cards';
@@ -26,6 +27,7 @@ export class HangarScene extends Phaser.Scene {
 
   public create(): void {
     setupLogicalCamera(this.cameras.main, true);
+    enterSceneFade(this);
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x161412);
 
     createCrispText(this, GAME_WIDTH / 2, 46, '协约国机库 · HANGAR', {
@@ -48,7 +50,7 @@ export class HangarScene extends Phaser.Scene {
       36,
       '← 返回',
       'dark',
-      () => this.scene.start(this.returnTo),
+      () => transitionToScene(this, this.returnTo),
       '13px'
     );
 
@@ -141,13 +143,19 @@ export class HangarScene extends Phaser.Scene {
       hit.on('pointerdown', () => {
         audioManager.unlock();
         if (unlocked) {
+          audioManager.playUiClick();
+          triggerHaptic(12);
           saveManager.setPlane(p.id);
-          audioManager.playStarPickup();
           this.renderHangar();
         } else if (saveManager.spendStars(p.unlockCost)) {
+          triggerHaptic(20);
           saveManager.setPlane(p.id);
           audioManager.playSkill();
           this.renderHangar();
+        } else {
+          audioManager.playUiDeny();
+          triggerHaptic(8);
+          this.tweens.add({ targets: [panel, nameTxt, statusTxt], x: '+=5', duration: 40, yoyo: true, repeat: 1 });
         }
       });
 

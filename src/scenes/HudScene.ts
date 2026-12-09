@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, getSafeAreaInsets, tuning } from '../config/constants';
 import { createCrispText, setupLogicalCamera } from '../config/render';
+import { audioManager } from '../core/AudioManager';
+import { triggerHaptic } from '../ui/SceneTransition';
 import { BrassButtonHandle, createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
 export interface HudSnapshot {
@@ -100,6 +102,7 @@ export class HudScene extends Phaser.Scene {
   private lastBombs = 2;
   private lastShields = 2;
   private lastShieldActive = false;
+  private overlayGuardUntil = 0;
   private slowMoActive = false;
 
   private pauseOverlay!: Phaser.GameObjects.Container;
@@ -390,7 +393,12 @@ export class HudScene extends Phaser.Scene {
     sHit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
       if (this.isAnyOverlayVisible()) return;
       ev.stopPropagation();
-      this.game.events.emit('game:useShield');
+      audioManager.unlock();
+      const ready = this.lastShields > 0 && !this.lastShieldActive;
+      this.playSkillMedallionFeedback(this.shieldMedallion, 0x90e0ef, ready);
+      if (ready) {
+        this.game.events.emit('game:useShield');
+      }
     });
 
     this.shieldMedallion.add([sGfx, this.shieldRingActive, sTag, sBadgeBg, this.shieldCountText, sHit]);
@@ -436,10 +444,69 @@ export class HudScene extends Phaser.Scene {
     bHit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
       if (this.isAnyOverlayVisible()) return;
       ev.stopPropagation();
-      this.game.events.emit('game:useBomb');
+      audioManager.unlock();
+      const ready = this.lastBombs > 0;
+      this.playSkillMedallionFeedback(this.bombMedallion, 0xffb703, ready);
+      if (ready) {
+        this.game.events.emit('game:useBomb');
+      }
     });
 
     this.bombMedallion.add([bGfx, bTag, bBadgeBg, this.bombCountText, bHit]);
+  }
+
+  private playSkillMedallionFeedback(
+    medallion: Phaser.GameObjects.Container,
+    ringColor: number,
+    ready: boolean
+  ): void {
+    const baseScale = this.slowMoActive ? 1.06 : 0.86;
+    if (ready) {
+      triggerHaptic(24);
+      this.tweens.killTweensOf(medallion);
+      medallion.setScale(baseScale * 0.8);
+      this.tweens.add({
+        targets: medallion,
+        scale: baseScale * 1.15,
+        duration: 90,
+        ease: 'Back.easeOut',
+        onComplete: () => {
+          this.tweens.add({
+            targets: medallion,
+            scale: baseScale,
+            duration: 120,
+            ease: 'Quad.easeOut',
+          });
+        },
+      });
+      // Expanding tactical shockwave ring around medallion
+      const pulse = this.add
+        .circle(medallion.x, medallion.y, 38, ringColor, 0.25)
+        .setStrokeStyle(3, ringColor, 0.95)
+        .setDepth(55);
+      this.tweens.add({
+        targets: pulse,
+        scale: 2.0,
+        alpha: 0,
+        duration: 280,
+        ease: 'Cubic.easeOut',
+        onComplete: () => pulse.destroy(),
+      });
+    } else {
+      audioManager.playUiDeny();
+      triggerHaptic(8);
+      const originX = medallion === this.shieldMedallion ? 64 : GAME_WIDTH - 64;
+      this.tweens.killTweensOf(medallion);
+      medallion.setX(originX - 5);
+      this.tweens.add({
+        targets: medallion,
+        x: originX + 5,
+        duration: 45,
+        yoyo: true,
+        repeat: 1,
+        onComplete: () => medallion.setX(originX),
+      });
+    }
   }
 
   private refreshSkillMedallionStyle(): void {
@@ -839,16 +906,40 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
-  private onPause(paused: boolean): void {
-    if (paused && this.bgmToggleBtn) {
-      this.bgmToggleBtn.label.setText(this.getBgmButtonLabel());
+  private showOverlayWithFade(overlay: Phaser.GameObjects.Container): void {
+    const alreadyOpen = overlay.visible;
+    overlay.setVisible(true);
+    if (!alreadyOpen) {
+      this.overlayGuardUntil = performance.now() + 240;
+      if (this.input) this.input.enabled = false;
+      this.tweens.killTweensOf(overlay);
+      overlay.setAlpha(0);
+      this.tweens.add({
+        targets: overlay,
+        alpha: 1,
+        duration: 160,
+        ease: 'Quad.easeOut',
+      });
+      this.time.delayedCall(240, () => {
+        if (this.sys?.isActive() && this.input && performance.now() >= this.overlayGuardUntil - 15) {
+          this.input.enabled = true;
+        }
+      });
     }
-    this.pauseOverlay.setVisible(paused);
+  }
+
+  private onPause(paused: boolean): void {
     if (paused) {
+      if (this.bgmToggleBtn) {
+        this.bgmToggleBtn.label.setText(this.getBgmButtonLabel());
+      }
       this.slowMoActive = false;
       this.slowMoOverlay.setVisible(false);
       this.slowMoHintPill.setVisible(false);
       this.refreshSkillMedallionStyle();
+      this.showOverlayWithFade(this.pauseOverlay);
+    } else {
+      this.pauseOverlay.setVisible(false);
     }
   }
 
@@ -859,7 +950,7 @@ export class HudScene extends Phaser.Scene {
     this.refreshSkillMedallionStyle();
     this.failStarsText.setText(`当前阶段：Phase ${payload.phase} / 5   •   已收集：★ ${payload.stars}`);
     this.failAdvanceGroup.setVisible(payload.phase < 5);
-    this.failOverlay.setVisible(true);
+    this.showOverlayWithFade(this.failOverlay);
   }
 
   private onMerchantOpen(payload: MerchantSnapshot): void {
@@ -902,7 +993,7 @@ export class HudScene extends Phaser.Scene {
       }
     }
 
-    this.merchantOverlay.setVisible(true);
+    this.showOverlayWithFade(this.merchantOverlay);
   }
 
   private onVictory(v: VictorySnapshot): void {
@@ -920,7 +1011,7 @@ export class HudScene extends Phaser.Scene {
         `${m[2] ? '★' : '☆'} 营救全部友军\n` +
         `${m[3] ? '★' : '☆'} 全程无伤通关`
     );
-    this.victoryOverlay.setVisible(true);
+    this.showOverlayWithFade(this.victoryOverlay);
   }
 
   public update(): void {

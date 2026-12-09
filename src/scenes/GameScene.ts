@@ -12,6 +12,7 @@ import { devMenu, MiniGameKind } from '../debug/DevMenu';
 import { Boss } from '../entities/Boss';
 import { EnemyArchetype, FlightPattern } from '../entities/Enemy';
 import { Player } from '../entities/Player';
+import { enterSceneFade, transitionToScene } from '../ui/SceneTransition';
 import { HD2D_POSTFX_KEY, Hd2dWorldPostFx } from '../visuals/Hd2dPostFx';
 import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
@@ -106,6 +107,7 @@ export class GameScene extends Phaser.Scene {
     this.worldCam = setupLogicalCamera(this.cameras.main, true);
     this.worldCam.setBackgroundColor(this.stageDef.bgTint);
     this.actionCam = setupLogicalCamera(this.cameras.add(0, 0, this.scale.width, this.scale.height), true);
+    enterSceneFade(this, 160, 180);
 
     // 2. Biome Terrain & Low Parallax Clouds (darkened for strong figure-ground contrast)
     this.terrainTileScale = getTextureBaseScale(this, this.stageDef.terrainKey);
@@ -524,8 +526,7 @@ export class GameScene extends Phaser.Scene {
     const from = activeRun.currentPhase;
     const to = Math.min(5, from + 1);
     audioManager.setSlowMoFilter(false);
-    this.scene.stop('HudScene');
-    this.scene.start('PhaseMapScene', { fromPhase: from, toPhase: to, penaltyApplied: true });
+    transitionToScene(this, 'PhaseMapScene', { fromPhase: from, toPhase: to, penaltyApplied: true }, { stopHud: true });
   }
 
   private handleMerchantBuy(payload: { id: string; cost: number }): void {
@@ -537,7 +538,7 @@ export class GameScene extends Phaser.Scene {
     }
     const totalAvail = saveManager.get().stars + activeRun.starsCollected;
     if (totalAvail < payload.cost) {
-      audioManager.playPlayerHurt();
+      audioManager.playUiDeny();
       this.game.events.emit('hud:banner', '星星不足！无法购买');
       return;
     }
@@ -596,12 +597,10 @@ export class GameScene extends Phaser.Scene {
         durationMs: 1300,
       });
       this.time.delayedCall(1650, () => {
-        this.scene.stop('HudScene');
-        this.scene.start('PhaseMapScene', { fromPhase: from, toPhase: to });
+        transitionToScene(this, 'PhaseMapScene', { fromPhase: from, toPhase: to }, { stopHud: true });
       });
     } else {
-      this.scene.stop('HudScene');
-      this.scene.start('PhaseMapScene', { fromPhase: from, toPhase: to });
+      transitionToScene(this, 'PhaseMapScene', { fromPhase: from, toPhase: to }, { stopHud: true });
     }
   }
 
@@ -631,8 +630,7 @@ export class GameScene extends Phaser.Scene {
     if (activeRun.scheduledMiniGames.after_5) {
       const kind = activeRun.scheduledMiniGames.after_5;
       delete activeRun.scheduledMiniGames.after_5;
-      this.scene.stop('HudScene');
-      this.scene.start('MiniGameScene', { kind, nextScene: 'StageSelectScene' });
+      transitionToScene(this, 'MiniGameScene', { kind, nextScene: 'StageSelectScene' }, { stopHud: true });
       return;
     }
 
@@ -651,8 +649,7 @@ export class GameScene extends Phaser.Scene {
 
   private devLaunchMiniGame(kind: MiniGameKind): void {
     audioManager.setSlowMoFilter(false);
-    this.scene.stop('HudScene');
-    this.scene.start('MiniGameScene', { kind, nextScene: 'GameScene' });
+    transitionToScene(this, 'MiniGameScene', { kind, nextScene: 'GameScene' }, { stopHud: true });
   }
 
   private quitToSelect(): void {
@@ -660,8 +657,7 @@ export class GameScene extends Phaser.Scene {
     this.setPaused(false);
     audioManager.setSlowMoFilter(false);
     audioManager.setBgmMode(tuning.bgmEnabled ? 'menu' : 'off');
-    this.scene.stop('HudScene');
-    this.scene.start('StageSelectScene');
+    transitionToScene(this, 'StageSelectScene', undefined, { stopHud: true });
   }
 
   private quitToHangar(): void {
@@ -669,8 +665,7 @@ export class GameScene extends Phaser.Scene {
     this.setPaused(false);
     audioManager.setSlowMoFilter(false);
     audioManager.setBgmMode(tuning.bgmEnabled ? 'menu' : 'off');
-    this.scene.stop('HudScene');
-    this.scene.start('HangarScene', { returnTo: 'StageSelectScene' });
+    transitionToScene(this, 'HangarScene', { returnTo: 'StageSelectScene' }, { stopHud: true });
   }
 
   private bankPartialStarsOnExit(): void {

@@ -4,6 +4,7 @@ import { createCrispText, setupLogicalCamera, toLogicalPoint } from '../config/r
 import { audioManager } from '../core/AudioManager';
 import { activeRun } from '../core/RunState';
 import type { MiniGameKind } from '../debug/DevMenu';
+import { enterSceneFade, transitionToScene } from '../ui/SceneTransition';
 import { createBrassButton, createBrassPanel } from '../ui/VintageUi';
 import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
@@ -67,6 +68,7 @@ export class MiniGameScene extends Phaser.Scene {
 
   public create(): void {
     setupLogicalCamera(this.cameras.main, true);
+    enterSceneFade(this);
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x161c22);
 
     // Vintage header bar
@@ -317,10 +319,9 @@ export class MiniGameScene extends Phaser.Scene {
 
   private exitToNext(): void {
     if (this.nextScene === 'GameScene') {
-      this.scene.start('GameScene');
-      this.scene.launch('HudScene');
+      transitionToScene(this, 'GameScene', undefined, { launchHud: true });
     } else {
-      this.scene.start('StageSelectScene');
+      transitionToScene(this, 'StageSelectScene');
     }
   }
 }

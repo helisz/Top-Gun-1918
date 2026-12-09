@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { createCrispText } from '../config/render';
 import { audioManager } from '../core/AudioManager';
+import { triggerHaptic } from './SceneTransition';
 
 export type BrassButtonTheme = 'crimson' | 'brass' | 'olive' | 'slate' | 'dark';
 
@@ -157,25 +158,45 @@ export function createBrassButton(
     strokeThickness: 3,
   }).setOrigin(0.5);
 
+  const flash = scene.add
+    .rectangle(0, 0, w - 4, h - 4, 0xfff3b0, 0)
+    .setOrigin(0.5);
+
   const hitArea = scene.add
     .rectangle(0, 0, w, h, 0x000000, 0)
     .setInteractive({ useHandCursor: true });
 
+  let lastTapAt = 0;
   hitArea.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
     ev.stopPropagation();
+    const now = performance.now();
+    if (now - lastTapAt < 180) return;
+    lastTapAt = now;
+
     audioManager.unlock();
+    audioManager.playUiClick();
+    triggerHaptic(12);
+
     scene.tweens.killTweensOf(container);
-    container.setScale(0.95);
+    scene.tweens.killTweensOf(flash);
+    container.setScale(0.91);
+    flash.setAlpha(0.42);
     scene.tweens.add({
       targets: container,
       scale: 1.0,
-      duration: 120,
+      duration: 150,
       ease: 'Back.easeOut',
+    });
+    scene.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration: 150,
+      ease: 'Quad.easeOut',
     });
     onClick();
   });
 
-  container.add([g, label, hitArea]);
+  container.add([g, label, flash, hitArea]);
   return { container, label, hitArea };
 }
 

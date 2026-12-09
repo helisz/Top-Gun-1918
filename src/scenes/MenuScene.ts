@@ -4,6 +4,7 @@ import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { saveManager } from '../core/SaveManager';
 import { devMenu } from '../debug/DevMenu';
+import { enterSceneFade, transitionToScene } from '../ui/SceneTransition';
 import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
@@ -20,6 +21,7 @@ export class MenuScene extends Phaser.Scene {
 
   public create(): void {
     setupLogicalCamera(this.cameras.main, true);
+    enterSceneFade(this);
 
     const tileScale = getTextureBaseScale(this, TEXTURES.TERRAIN_TILE);
     this.bgTile = this.add
@@ -95,7 +97,7 @@ export class MenuScene extends Phaser.Scene {
       () => {
         audioManager.playSkill();
         if (tuning.bgmEnabled) audioManager.setBgmMode('menu');
-        this.scene.start('StageSelectScene');
+        transitionToScene(this, 'StageSelectScene');
       },
       '22px'
     );
@@ -111,7 +113,7 @@ export class MenuScene extends Phaser.Scene {
       () => {
         audioManager.playStarPickup();
         if (tuning.bgmEnabled) audioManager.setBgmMode('menu');
-        this.scene.start('HangarScene', { returnTo: 'MenuScene' });
+        transitionToScene(this, 'HangarScene', { returnTo: 'MenuScene' });
       },
       '18px'
     );

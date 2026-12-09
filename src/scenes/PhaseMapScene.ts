@@ -4,6 +4,7 @@ import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { activeRun } from '../core/RunState';
 import { getStageDef } from '../data/stages';
+import { enterSceneFade, transitionToScene } from '../ui/SceneTransition';
 import { createBrassPanel, createBrassPill } from '../ui/VintageUi';
 import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
@@ -32,6 +33,7 @@ export class PhaseMapScene extends Phaser.Scene {
 
   public create(): void {
     setupLogicalCamera(this.cameras.main, true);
+    enterSceneFade(this, 160, 260);
     const stage = getStageDef(activeRun.stageId);
     const toPhase = this.dataIn.toPhase;
 
@@ -186,17 +188,16 @@ export class PhaseMapScene extends Phaser.Scene {
     if (toPhase === 1 && activeRun.scheduledMiniGames.before_1) {
       const kind = activeRun.scheduledMiniGames.before_1;
       delete activeRun.scheduledMiniGames.before_1;
-      this.scene.start('MiniGameScene', { kind, nextScene: 'GameScene' });
+      transitionToScene(this, 'MiniGameScene', { kind, nextScene: 'GameScene' });
       return;
     }
     if (toPhase === 3 && activeRun.scheduledMiniGames.before_3) {
       const kind = activeRun.scheduledMiniGames.before_3;
       delete activeRun.scheduledMiniGames.before_3;
-      this.scene.start('MiniGameScene', { kind, nextScene: 'GameScene' });
+      transitionToScene(this, 'MiniGameScene', { kind, nextScene: 'GameScene' });
       return;
     }
 
-    this.scene.start('GameScene');
-    this.scene.launch('HudScene');
+    transitionToScene(this, 'GameScene', undefined, { launchHud: true });
   }
 }

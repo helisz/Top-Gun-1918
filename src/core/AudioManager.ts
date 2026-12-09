@@ -116,6 +116,38 @@ class AudioManagerImpl {
     osc.stop(t + 0.08);
   }
 
+  public playUiClick(): void {
+    if (!this.canPlay('uiClick', 40) || !this.ctx || !this.masterGain) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(640, t);
+    osc.frequency.exponentialRampToValueAtTime(980, t + 0.032);
+    gain.gain.setValueAtTime(0.14, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.042);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.048);
+  }
+
+  public playUiDeny(): void {
+    if (!this.canPlay('uiDeny', 80) || !this.ctx || !this.masterGain) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, t);
+    osc.frequency.exponentialRampToValueAtTime(95, t + 0.08);
+    gain.gain.setValueAtTime(0.12, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.095);
+  }
+
   public playExplosion(large: boolean): void {
     if (!this.canPlay(large ? 'expLarge' : 'expSmall', large ? 80 : 50) || !this.ctx || !this.lowPass) return;
     const t = this.ctx.currentTime;

@@ -5,6 +5,7 @@ import { audioManager } from '../core/AudioManager';
 import { startNewRun } from '../core/RunState';
 import { DifficultyId, saveManager } from '../core/SaveManager';
 import { DIFFICULTY_MULT, STAGE_DEFS } from '../data/stages';
+import { enterSceneFade, transitionToScene, triggerHaptic } from '../ui/SceneTransition';
 import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
 const DIFFICULTIES: DifficultyId[] = ['easy', 'normal', 'hard', 'hell'];
@@ -28,6 +29,7 @@ export class StageSelectScene extends Phaser.Scene {
 
   public create(): void {
     setupLogicalCamera(this.cameras.main, true);
+    enterSceneFade(this);
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x161310);
 
     // Subtle diagonal twilight ray backdrop
@@ -56,7 +58,7 @@ export class StageSelectScene extends Phaser.Scene {
       36,
       '← 返回',
       'dark',
-      () => this.scene.start('MenuScene'),
+      () => transitionToScene(this, 'MenuScene'),
       '13px'
     );
 
@@ -184,7 +186,12 @@ export class StageSelectScene extends Phaser.Scene {
       }).setOrigin(0.5);
       bg.on('pointerdown', () => {
         audioManager.unlock();
-        audioManager.playStarPickup();
+        audioManager.playUiClick();
+        triggerHaptic(12);
+        this.tweens.killTweensOf([bg, txt]);
+        bg.setScale(0.92);
+        txt.setScale(0.92);
+        this.tweens.add({ targets: [bg, txt], scale: 1.0, duration: 140, ease: 'Back.easeOut' });
         this.diffIdx = idx;
         this.refreshUI();
       });
@@ -229,7 +236,7 @@ export class StageSelectScene extends Phaser.Scene {
       'slate',
       () => {
         audioManager.playStarPickup();
-        this.scene.start('HangarScene', { returnTo: 'StageSelectScene' });
+        transitionToScene(this, 'HangarScene', { returnTo: 'StageSelectScene' });
       },
       '19px'
     );
@@ -247,7 +254,7 @@ export class StageSelectScene extends Phaser.Scene {
         const stage = STAGE_DEFS[this.selectedIdx];
         const diff = DIFFICULTIES[this.diffIdx];
         startNewRun(stage.id, diff);
-        this.scene.start('PhaseMapScene', { fromPhase: 0, toPhase: 1 });
+        transitionToScene(this, 'PhaseMapScene', { fromPhase: 0, toPhase: 1 });
       },
       '21px'
     );
