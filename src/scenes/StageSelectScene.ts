@@ -7,17 +7,18 @@ import { DifficultyId, saveManager } from '../core/SaveManager';
 import { DIFFICULTY_MULT, STAGE_DEFS } from '../data/stages';
 import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
-const DIFFICULTIES: DifficultyId[] = ['normal', 'hard', 'insane', 'nightmare'];
+const DIFFICULTIES: DifficultyId[] = ['easy', 'normal', 'hard', 'hell'];
 
 export class StageSelectScene extends Phaser.Scene {
   private selectedIdx = 0;
-  private diffIdx = 0;
+  private diffIdx = 1; // 默认选择「普通」
 
   private terrainPreview!: Phaser.GameObjects.TileSprite;
   private stageTitle!: Phaser.GameObjects.Text;
   private biomeTag!: Phaser.GameObjects.Text;
   private bossText!: Phaser.GameObjects.Text;
   private starBalanceText!: Phaser.GameObjects.Text;
+  private diffDescText!: Phaser.GameObjects.Text;
   private medalTexts: Phaser.GameObjects.Text[] = [];
   private diffButtons: Array<{ bg: Phaser.GameObjects.Rectangle; txt: Phaser.GameObjects.Text }> = [];
 
@@ -153,14 +154,14 @@ export class StageSelectScene extends Phaser.Scene {
       }).setOrigin(0.5);
     }
 
-    // Difficulty Selector Panel
-    const diffY = 568;
-    createBrassPanel(this, GAME_WIDTH / 2, diffY, 496, 86, {
+    // Difficulty Selector Panel (only selectable when starting a new run)
+    const diffY = 574;
+    createBrassPanel(this, GAME_WIDTH / 2, diffY, 496, 102, {
       fill: 0x1d1a16,
       border: 0x8f7a56,
       rivets: false,
     });
-    createCrispText(this, GAME_WIDTH / 2, diffY - 28, '任务难度（高难度星星倍率最高 3x）', {
+    createCrispText(this, GAME_WIDTH / 2, diffY - 36, '新开局难度选择（开战后本局锁定，不可中途更改）', {
       fontFamily: 'sans-serif',
       fontSize: '12px',
       color: '#d4c8b0',
@@ -170,13 +171,13 @@ export class StageSelectScene extends Phaser.Scene {
     DIFFICULTIES.forEach((d, idx) => {
       const bx = 92 + idx * 118;
       const bg = this.add
-        .rectangle(bx, diffY + 12, 108, 42, 0x26221d)
+        .rectangle(bx, diffY + 2, 108, 38, 0x26221d)
         .setStrokeStyle(2, 0x736958)
         .setInteractive({ useHandCursor: true });
       const info = DIFFICULTY_MULT[d];
-      const txt = createCrispText(this, bx, diffY + 12, `${info.label} ${info.starMult}x★`, {
-        fontFamily: 'monospace',
-        fontSize: '12px',
+      const txt = createCrispText(this, bx, diffY + 2, info.label, {
+        fontFamily: 'sans-serif',
+        fontSize: '14px',
         fontStyle: 'bold',
         color: '#dcd3c0',
         align: 'center',
@@ -190,9 +191,16 @@ export class StageSelectScene extends Phaser.Scene {
       this.diffButtons.push({ bg, txt });
     });
 
+    this.diffDescText = createCrispText(this, GAME_WIDTH / 2, diffY + 35, '', {
+      fontFamily: 'monospace',
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#ffd166',
+    }).setOrigin(0.5);
+
     // 4-Medal Status Strip
-    const medalY = 664;
-    createBrassPanel(this, GAME_WIDTH / 2, medalY, 496, 68, {
+    const medalY = 674;
+    createBrassPanel(this, GAME_WIDTH / 2, medalY, 496, 62, {
       fill: 0x1d1a16,
       border: 0x8f7a56,
       rivets: false,
@@ -263,6 +271,8 @@ export class StageSelectScene extends Phaser.Scene {
       btn.bg.setStrokeStyle(2, selected ? 0xffd166 : 0x6e6453);
       btn.txt.setColor(selected ? '#fff3b0' : '#bfb5a2');
     });
+    const diffInfo = DIFFICULTY_MULT[diff];
+    this.diffDescText.setText(`${diffInfo.label}：${diffInfo.desc}`);
 
     const medals = saveManager.getMedals(stage.id, diff);
     const labels = ['70% 击毁', '100% 击毁', '全员救援', '无伤通关'];

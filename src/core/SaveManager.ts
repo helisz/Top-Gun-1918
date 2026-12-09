@@ -1,7 +1,7 @@
 import { ACE_CARD_DEFS, MAX_EQUIPPED_CARDS } from '../data/aceCards';
 
 export type PlaneId = 'camel' | 'spad' | 'bristol';
-export type DifficultyId = 'normal' | 'hard' | 'insane' | 'nightmare';
+export type DifficultyId = 'easy' | 'normal' | 'hard' | 'hell';
 
 export interface SaveData {
   version: number;

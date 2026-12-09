@@ -38,12 +38,52 @@ export interface StageDef {
 
 export const DIFFICULTY_MULT: Record<
   DifficultyId,
-  { label: string; hpMult: number; bulletSpeedMult: number; starMult: number }
+  {
+    label: string;
+    hpMult: number;
+    bulletSpeedMult: number;
+    playerDamageMult: number;
+    enemyCountMult: number;
+    starMult: number;
+    desc: string;
+  }
 > = {
-  normal: { label: '普通', hpMult: 1.0, bulletSpeedMult: 1.0, starMult: 1.0 },
-  hard: { label: '困难', hpMult: 1.35, bulletSpeedMult: 1.18, starMult: 1.5 },
-  insane: { label: '疯狂', hpMult: 1.8, bulletSpeedMult: 1.35, starMult: 2.2 },
-  nightmare: { label: '梦魇', hpMult: 2.4, bulletSpeedMult: 1.55, starMult: 3.0 },
+  easy: {
+    label: '低难度',
+    hpMult: 1.0,
+    bulletSpeedMult: 1.0,
+    playerDamageMult: 0.3, // 基准(0.60) 减半
+    enemyCountMult: 1.0,
+    starMult: 0.8,
+    desc: '受到伤害 -50% · 标准敌军数量 · 0.8x 星星',
+  },
+  normal: {
+    label: '普通',
+    hpMult: 1.0,
+    bulletSpeedMult: 1.0,
+    playerDamageMult: 0.6, // 新基准（原伤害的 60%）
+    enemyCountMult: 1.0,
+    starMult: 1.0,
+    desc: '基准伤害 · 标准敌军数量 · 1.0x 星星',
+  },
+  hard: {
+    label: '高难度',
+    hpMult: 1.0,
+    bulletSpeedMult: 1.0,
+    playerDamageMult: 0.69, // 基准 +15% (0.60 * 1.15)
+    enemyCountMult: 1.25, // 敌军数量 +25%
+    starMult: 1.4,
+    desc: '受到伤害 +15% · 敌军数量 +25% · 1.4x 星星',
+  },
+  hell: {
+    label: '地狱',
+    hpMult: 1.0,
+    bulletSpeedMult: 1.0,
+    playerDamageMult: 0.78, // 基准 +30% (0.60 * 1.30)
+    enemyCountMult: 1.5, // 敌军数量 +50%
+    starMult: 2.0,
+    desc: '受到伤害 +30% · 敌军数量 +50% · 2.0x 星星',
+  },
 };
 
 function makeStandard5Phases(bossTitle: string): StagePhaseConfig[] {

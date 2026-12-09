@@ -444,8 +444,12 @@ export class GameScene extends Phaser.Scene {
     }
 
     const phaseCfg = this.stageDef.phases[activeRun.currentPhase - 1] ?? this.stageDef.phases[0];
+    const diff = DIFFICULTY_MULT[activeRun.difficulty] ?? DIFFICULTY_MULT.normal;
     this.wavesSpawned = 0;
-    this.totalWavesInPhase = phaseCfg.totalWaves;
+    this.totalWavesInPhase =
+      phaseCfg.kind === 'combat'
+        ? Math.max(1, Math.round(phaseCfg.totalWaves * diff.enemyCountMult))
+        : phaseCfg.totalWaves;
     this.waveTimer = 1.1;
     this.rescueSpawnedInPhase = false;
     this.formationRemaining.clear();
@@ -467,7 +471,7 @@ export class GameScene extends Phaser.Scene {
           ? `${phaseCfg.title} · 拦截全部补给编队`
           : phaseCfg.kind === 'merchant'
             ? `${phaseCfg.title} · 休整补给`
-            : `${phaseCfg.title} · 歼灭全部 ${phaseCfg.totalWaves} 波敌军`;
+            : `${phaseCfg.title} · 歼灭全部 ${this.totalWavesInPhase} 波敌军 (${diff.label})`;
     this.game.events.emit('hud:splash', {
       title: `PHASE ${phaseCfg.phase} START`,
       subtitle: startSub,
@@ -836,6 +840,9 @@ export class GameScene extends Phaser.Scene {
           this.waveTimer = 2.2;
         } else {
           this.spawnBiomeWave(this.stageDef.biome, this.wavesSpawned, isPhase3, diff.hpMult, diff.bulletSpeedMult);
+          if (diff.enemyCountMult > 1) {
+            this.waveTimer /= Math.sqrt(diff.enemyCountMult);
+          }
         }
         this.emitHud();
       }
@@ -1588,7 +1595,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private damagePlayer(amount: number): void {
-    const hurt = this.player.takeDamage(amount);
+    const diff = DIFFICULTY_MULT[activeRun.difficulty] ?? DIFFICULTY_MULT.normal;
+    const scaledAmount = Math.max(1, Math.round(amount * diff.playerDamageMult));
+    const hurt = this.player.takeDamage(scaledAmount);
     if (hurt) {
       activeRun.tookDamage = true;
       this.combo = 0;

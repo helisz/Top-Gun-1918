@@ -53,7 +53,7 @@ export class PoolManager {
     for (let i = 0; i < 280; i++) {
       this.enemyBullets.push(new Bullet(scene, false));
     }
-    for (let i = 0; i < 56; i++) {
+    for (let i = 0; i < 80; i++) {
       this.enemies.push(new Enemy(scene));
     }
     for (let i = 0; i < 90; i++) {
