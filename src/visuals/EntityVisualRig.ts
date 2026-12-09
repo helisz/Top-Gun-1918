@@ -175,7 +175,10 @@ export class EntityVisualRig {
   public update(dtMs: number): void {
     if (this.propeller && this.propeller.visible) {
       this.propAngle += dtMs * 0.045;
-      this.propeller.setScale(0.35 + Math.abs(Math.sin(this.propAngle)) * 0.75, 1);
+      this.propeller.setScale(
+        (0.35 + Math.abs(Math.sin(this.propAngle)) * 0.72) * this.propBaseScale,
+        this.propBaseScale * 0.85
+      );
     }
 
     if (this.isFlashing) {
