@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, getSafeAreaInsets } from '../config/constants';
 import { createCrispText, setupLogicalCamera } from '../config/render';
-import { audioManager } from '../core/AudioManager';
+import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
 export interface HudSnapshot {
   hp: number;
@@ -45,8 +45,7 @@ export class HudScene extends Phaser.Scene {
   private pauseOverlay!: Phaser.GameObjects.Container;
   private failOverlay!: Phaser.GameObjects.Container;
   private failStarsText!: Phaser.GameObjects.Text;
-  private failAdvanceBtn!: Phaser.GameObjects.Rectangle;
-  private failAdvanceTxt!: Phaser.GameObjects.Text;
+  private failAdvanceGroup!: Phaser.GameObjects.Container;
 
   private merchantOverlay!: Phaser.GameObjects.Container;
   private merchantStarText!: Phaser.GameObjects.Text;
@@ -73,86 +72,81 @@ export class HudScene extends Phaser.Scene {
       .setVisible(false);
 
     this.slowMoOverlay = this.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0b132b, 0.22)
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0b132b, 0.24)
       .setVisible(false);
 
-    // Top-left: HP bar + Star counter
-    this.add
-      .rectangle(14, topY, 166, 18, 0x1a1714, 0.85)
-      .setOrigin(0, 0)
-      .setStrokeStyle(1.5, 0xf4e4c1, 0.6);
+    // Top-left: Vintage cockpit brass HP gauge + tick marks + star pill
+    createBrassPanel(this, 102, topY + 12, 178, 24, {
+      fill: 0x16130f,
+      border: 0xc9a35e,
+      rivets: false,
+      shadow: true,
+    });
 
-    this.hpFill = this.add.rectangle(16, topY + 2, 162, 14, 0x52b788, 1).setOrigin(0, 0);
-    this.hpText = createCrispText(this, 20, topY + 2, 'HP 100', {
+    this.hpFill = this.add.rectangle(17, topY + 5, 170, 14, 0x52b788, 1).setOrigin(0, 0);
+    // Aviation gauge tick marks
+    const ticks = this.add.graphics();
+    ticks.lineStyle(1, 0x141210, 0.45);
+    for (let tx = 50; tx < 180; tx += 34) {
+      ticks.lineBetween(tx, topY + 5, tx, topY + 19);
+    }
+
+    this.hpText = createCrispText(this, 22, topY + 5, 'HP 100', {
       fontFamily: 'monospace',
       fontSize: '12px',
       fontStyle: 'bold',
       color: '#ffffff',
+      stroke: '#141210',
+      strokeThickness: 2,
     });
 
-    this.starText = createCrispText(this, 14, topY + 22, '★ 0', {
-      fontFamily: 'monospace',
-      fontSize: '17px',
-      fontStyle: 'bold',
-      color: '#ffb703',
-      stroke: '#1a1714',
-      strokeThickness: 4,
-    });
+    const starPill = createBrassPill(this, 62, topY + 42, 98, 24, '★ 0', '#ffd166', '14px');
+    this.starText = starPill.label;
 
-    // Top-center: 5-Phase Indicator OR Boss HP Bar
-    this.phaseBadgeText = createCrispText(this, GAME_WIDTH / 2, topY + 12, 'PHASE 1 / 5', {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#f4e4c1',
-        backgroundColor: 'rgba(20,18,16,0.72)',
-        padding: { x: 8, y: 3 },
-      })
-      .setOrigin(0.5, 0.5);
+    // Top-center: Riveted 5-Phase Pill OR Boss HP Gauge
+    const phasePill = createBrassPill(this, GAME_WIDTH / 2, topY + 14, 126, 26, 'PHASE 1 / 5', '#f4e4c1', '13px');
+    this.phaseBadgeText = phasePill.label;
 
     this.bossBarGroup = this.add.container(0, 0).setVisible(false);
-    const bBg = this.add
-      .rectangle(GAME_WIDTH / 2, topY + 28, 220, 14, 0x1a1010, 0.9)
-      .setStrokeStyle(1.5, 0xff595e);
-    this.bossBarFill = this.add
-      .rectangle(GAME_WIDTH / 2 - 108, topY + 28, 216, 10, 0xe63946)
-      .setOrigin(0, 0.5);
-    this.bossBarName = createCrispText(this, GAME_WIDTH / 2, topY + 10, 'BOSS', {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color: '#ff9b85',
-        stroke: '#000',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5);
-    this.bossBarGroup.add([bBg, this.bossBarFill, this.bossBarName]);
-
-    // Top-right: Pause button (44x44) + Combo
-    const pauseBg = this.add
-      .rectangle(GAME_WIDTH - 32, topY + 14, 44, 44, 0x1a1714, 0.72)
-      .setStrokeStyle(1.5, 0xf4e4c1, 0.65)
-      .setInteractive({ useHandCursor: true });
-    createCrispText(this, GAME_WIDTH - 32, topY + 14, '❚❚', {
-        fontFamily: 'monospace',
-        fontSize: '16px',
-        color: '#f4e4c1',
-      })
-      .setOrigin(0.5);
-    pauseBg.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
-      ev.stopPropagation();
-      this.game.events.emit('game:togglePause');
+    const bPanel = createBrassPanel(this, GAME_WIDTH / 2, topY + 28, 232, 20, {
+      fill: 0x1f1010,
+      border: 0xff595e,
+      rivets: false,
     });
+    this.bossBarFill = this.add
+      .rectangle(GAME_WIDTH / 2 - 110, topY + 28, 220, 10, 0xe63946)
+      .setOrigin(0, 0.5);
+    this.bossBarName = createCrispText(this, GAME_WIDTH / 2, topY + 9, 'BOSS', {
+      fontFamily: 'monospace',
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#ffd166',
+      stroke: '#141210',
+      strokeThickness: 3,
+    }).setOrigin(0.5);
+    this.bossBarGroup.add([bPanel, this.bossBarFill, this.bossBarName]);
 
-    this.comboText = createCrispText(this, GAME_WIDTH - 64, topY + 8, '', {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#ffd166',
-        stroke: '#1a1714',
-        strokeThickness: 4,
-      })
-      .setOrigin(1, 0);
+    // Top-right: Riveted Brass Pause Button (44x44) + Combo
+    createBrassButton(
+      this,
+      GAME_WIDTH - 34,
+      topY + 16,
+      44,
+      44,
+      '❚❚',
+      'dark',
+      () => this.game.events.emit('game:togglePause'),
+      '15px'
+    );
+
+    this.comboText = createCrispText(this, GAME_WIDTH - 66, topY + 8, '', {
+      fontFamily: 'monospace',
+      fontSize: '14px',
+      fontStyle: 'bold',
+      color: '#ffd166',
+      stroke: '#1a1714',
+      strokeThickness: 4,
+    }).setOrigin(1, 0);
 
     // Announcement banner
     this.bannerText = createCrispText(this, GAME_WIDTH / 2, 235, '', {
@@ -247,207 +241,219 @@ export class HudScene extends Phaser.Scene {
 
   private buildPauseOverlay(): void {
     this.pauseOverlay = this.add.container(0, 0).setVisible(false);
-    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0d0b09, 0.72).setInteractive();
-    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 76, 'PAUSED', {
-        fontFamily: 'Georgia, serif',
-        fontSize: '42px',
-        fontStyle: 'bold',
-        color: '#f4e4c1',
-      })
-      .setOrigin(0.5);
-    const resumeBtn = this.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 8, 240, 56, 0x3b6e4c)
-      .setStrokeStyle(2, 0xf4e4c1)
-      .setInteractive({ useHandCursor: true });
-    const resumeTxt = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 8, '继续战斗 RESUME', { fontSize: '18px', fontStyle: 'bold', color: '#fff' }).setOrigin(0.5);
-    resumeBtn.on('pointerdown', () => this.game.events.emit('game:togglePause'));
-
-    const quitBtn = this.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 84, 240, 50, 0x3d352e)
-      .setStrokeStyle(2, 0xb8ad98)
-      .setInteractive({ useHandCursor: true });
-    const quitTxt = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 84, '返回选关 STAGE SELECT', { fontSize: '15px', color: '#f4e4c1' }).setOrigin(0.5);
-    quitBtn.on('pointerdown', () => this.game.events.emit('game:quitToSelect'));
-
-    this.pauseOverlay.add([dim, title, resumeBtn, resumeTxt, quitBtn, quitTxt]);
+    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0d0b09, 0.74).setInteractive();
+    const panel = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 340, 290, { fill: 0x201c18, border: 0xd4a359 });
+    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 86, 'PAUSED', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '38px',
+      fontStyle: 'bold',
+      color: '#f4e4c1',
+    }).setOrigin(0.5);
+    const resume = createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 2,
+      244,
+      56,
+      '继续战斗 RESUME',
+      'olive',
+      () => this.game.events.emit('game:togglePause'),
+      '17px'
+    );
+    const quit = createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 78,
+      244,
+      50,
+      '返回选关 STAGE SELECT',
+      'dark',
+      () => this.game.events.emit('game:quitToSelect'),
+      '14px'
+    );
+    this.pauseOverlay.add([dim, panel, title, resume.container, quit.container]);
   }
 
   private buildFailOverlay(): void {
     this.failOverlay = this.add.container(0, 0).setVisible(false);
-    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x1a0b0b, 0.82).setInteractive();
-    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 140, '战机坠毁 · PHASE FAILED', {
-        fontFamily: 'Georgia, serif',
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#ff6b6b',
-      })
-      .setOrigin(0.5);
-    this.failStarsText = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 92, '', {
-        fontFamily: 'monospace',
-        fontSize: '16px',
-        color: '#ffd166',
-      })
-      .setOrigin(0.5);
-
-    // Option 1: Penalty-free Retry
-    const retryBtn = this.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 18, 320, 62, 0x2d6a4f)
-      .setStrokeStyle(2.5, 0x95d5b2)
-      .setInteractive({ useHandCursor: true });
-    const retryTxt = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 18, '重开本阶段（无任何惩罚）', {
-        fontFamily: 'sans-serif',
-        fontSize: '17px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
-      .setOrigin(0.5);
-    retryBtn.on('pointerdown', () => {
-      this.failOverlay.setVisible(false);
-      this.game.events.emit('game:retryPhase');
+    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x160a0a, 0.84).setInteractive();
+    const panel = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 4, 410, 404, {
+      fill: 0x241917,
+      border: 0xd96b52,
     });
+    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 144, '战机坠毁 · PHASE FAILED', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '26px',
+      fontStyle: 'bold',
+      color: '#ff7b7b',
+    }).setOrigin(0.5);
+    this.failStarsText = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 96, '', {
+      fontFamily: 'monospace',
+      fontSize: '15px',
+      color: '#ffd166',
+    }).setOrigin(0.5);
 
-    // Option 2: Advance to Next Phase with Penalty (Phase 1..4 only)
-    this.failAdvanceBtn = this.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 64, 320, 66, 0x7f3b1c)
-      .setStrokeStyle(2, 0xffb703)
-      .setInteractive({ useHandCursor: true });
-    this.failAdvanceTxt = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 64, '强行突进下一阶段（带惩罚）\n-30% 阶段星星 · 70% 血量开局', {
-        fontFamily: 'sans-serif',
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#ffe8a3',
-        align: 'center',
-      })
-      .setOrigin(0.5);
-    this.failAdvanceBtn.on('pointerdown', () => {
-      this.failOverlay.setVisible(false);
-      this.game.events.emit('game:advanceWithPenalty');
-    });
+    const retry = createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 - 24,
+      332,
+      58,
+      '重开本阶段（无任何惩罚）',
+      'olive',
+      () => {
+        this.failOverlay.setVisible(false);
+        this.game.events.emit('game:retryPhase');
+      },
+      '16px'
+    );
 
-    // Option 3: Return to Hangar (keep 50% run stars)
-    const hangarBtn = this.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2 + 148, 320, 50, 0x32363d)
-      .setStrokeStyle(2, 0xb8ad98)
-      .setInteractive({ useHandCursor: true });
-    const hangarTxt = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 148, '返回机库升级（保留 50% 本局星星）', {
-        fontFamily: 'sans-serif',
-        fontSize: '14px',
-        color: '#f4e4c1',
-      })
-      .setOrigin(0.5);
-    hangarBtn.on('pointerdown', () => this.game.events.emit('game:quitToHangar'));
+    const adv = createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 56,
+      332,
+      64,
+      '强行突进下一阶段（带惩罚）\n-30% 阶段星星 · 70% 血量开局',
+      'crimson',
+      () => {
+        this.failOverlay.setVisible(false);
+        this.game.events.emit('game:advanceWithPenalty');
+      },
+      '13px'
+    );
+    this.failAdvanceGroup = adv.container;
 
-    this.failOverlay.add([dim, title, this.failStarsText, retryBtn, retryTxt, this.failAdvanceBtn, this.failAdvanceTxt, hangarBtn, hangarTxt]);
+    const hangar = createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 140,
+      332,
+      48,
+      '返回机库升级（保留 50% 本局星星）',
+      'dark',
+      () => this.game.events.emit('game:quitToHangar'),
+      '13px'
+    );
+
+    this.failOverlay.add([dim, panel, title, this.failStarsText, retry.container, adv.container, hangar.container]);
   }
 
   private buildMerchantOverlay(): void {
     this.merchantOverlay = this.add.container(0, 0).setVisible(false);
-    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x14120e, 0.85).setInteractive();
-    const card = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 460, 580, 0x24201a).setStrokeStyle(3, 0xffb703);
+    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x14120e, 0.86).setInteractive();
+    const card = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 464, 570, {
+      fill: 0x241f19,
+      border: 0xffb703,
+    });
 
-    const title = createCrispText(this, GAME_WIDTH / 2, 232, 'Phase 4 · 战地黑市商人 🛒', {
-        fontFamily: 'Georgia, serif',
-        fontSize: '26px',
-        fontStyle: 'bold',
-        color: '#ffd166',
-      })
-      .setOrigin(0.5);
+    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 236, 'Phase 4 · 战地黑市商人 🛒', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '24px',
+      fontStyle: 'bold',
+      color: '#ffd166',
+    }).setOrigin(0.5);
 
-    this.merchantStarText = createCrispText(this, GAME_WIDTH / 2, 272, '可用星星：★ 0', {
-        fontFamily: 'monospace',
-        fontSize: '17px',
-        color: '#f4e4c1',
-      })
-      .setOrigin(0.5);
+    this.merchantStarText = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 196, '可用星星：★ 0', {
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      color: '#f4e4c1',
+    }).setOrigin(0.5);
 
-    const items: Array<{ id: string; label: string; cost: number; y: number }> = [
-      { id: 'repair', label: '紧急满血维修 (+100% HP)', cost: 35, y: 342 },
-      { id: 'shield', label: '偏转护盾充能 (+1 护盾)', cost: 45, y: 416 },
-      { id: 'bomb', label: '高爆航弹补给 (+1 航弹)', cost: 50, y: 490 },
-      { id: 'overdrive', label: 'Boss战过载弹药 (开局 8s)', cost: 55, y: 564 },
+    const items: Array<{ id: string; label: string; cost: number; dy: number }> = [
+      { id: 'repair', label: '紧急满血维修 (+100% HP)', cost: 35, dy: -124 },
+      { id: 'shield', label: '偏转护盾充能 (+1 护盾)', cost: 45, dy: -52 },
+      { id: 'bomb', label: '高爆航弹补给 (+1 航弹)', cost: 50, dy: 20 },
+      { id: 'overdrive', label: 'Boss战过载弹药 (开局 8s)', cost: 55, dy: 92 },
     ];
 
     const nodes: Phaser.GameObjects.GameObject[] = [dim, card, title, this.merchantStarText];
     for (const it of items) {
-      const btn = this.add
-        .rectangle(GAME_WIDTH / 2, it.y, 380, 56, 0x332d24)
-        .setStrokeStyle(2, 0xb89c6e)
-        .setInteractive({ useHandCursor: true });
-      const txt = createCrispText(this, GAME_WIDTH / 2, it.y, `${it.label}   —   ★ ${it.cost}`, {
-          fontFamily: 'sans-serif',
-          fontSize: '15px',
-          fontStyle: 'bold',
-          color: '#fff8eb',
-        })
-        .setOrigin(0.5);
-      btn.on('pointerdown', () => {
-        audioManager.unlock();
-        this.game.events.emit('game:merchantBuy', { id: it.id, cost: it.cost });
-      });
-      nodes.push(btn, txt);
+      const btn = createBrassButton(
+        this,
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2 + it.dy,
+        388,
+        54,
+        `${it.label}  —  ★ ${it.cost}`,
+        'slate',
+        () => this.game.events.emit('game:merchantBuy', { id: it.id, cost: it.cost }),
+        '14px'
+      );
+      nodes.push(btn.container);
     }
 
-    const goBoss = this.add
-      .rectangle(GAME_WIDTH / 2, 674, 340, 62, 0xb84a27)
-      .setStrokeStyle(3, 0xffd166)
-      .setInteractive({ useHandCursor: true });
-    const goBossTxt = createCrispText(this, GAME_WIDTH / 2, 674, '出发！进入 Phase 5 Boss 决战 ▶', {
-        fontFamily: 'sans-serif',
-        fontSize: '18px',
-        fontStyle: 'bold',
-        color: '#fff8eb',
-      })
-      .setOrigin(0.5);
-    goBoss.on('pointerdown', () => {
-      this.merchantOverlay.setVisible(false);
-      this.game.events.emit('game:merchantDone');
-    });
+    const goBoss = createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 196,
+      352,
+      62,
+      '出发！进入 Phase 5 Boss 决战 ▶',
+      'crimson',
+      () => {
+        this.merchantOverlay.setVisible(false);
+        this.game.events.emit('game:merchantDone');
+      },
+      '17px'
+    );
 
-    nodes.push(goBoss, goBossTxt);
+    nodes.push(goBoss.container);
     this.merchantOverlay.add(nodes);
   }
 
   private buildVictoryOverlay(): void {
     this.victoryOverlay = this.add.container(0, 0).setVisible(false);
     const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0d1812, 0.86).setInteractive();
-    const card = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 450, 520, 0x1b2922).setStrokeStyle(3, 0x52b788);
-    const title = createCrispText(this, GAME_WIDTH / 2, 265, 'STAGE CLEARED!', {
-        fontFamily: 'Georgia, serif',
-        fontSize: '36px',
-        fontStyle: 'bold',
-        color: '#ffd166',
-      })
-      .setOrigin(0.5);
+    const card = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 456, 520, {
+      fill: 0x1b2922,
+      border: 0x74c69d,
+    });
+    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 205, 'STAGE CLEARED!', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '34px',
+      fontStyle: 'bold',
+      color: '#ffd166',
+    }).setOrigin(0.5);
 
-    this.victoryBodyText = createCrispText(this, GAME_WIDTH / 2, 420, '', {
-        fontFamily: 'monospace',
-        fontSize: '17px',
-        color: '#f4e4c1',
-        align: 'center',
-        lineSpacing: 14,
-      })
-      .setOrigin(0.5);
+    this.victoryBodyText = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 55, '', {
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      color: '#f4e4c1',
+      align: 'center',
+      lineSpacing: 12,
+    }).setOrigin(0.5);
 
-    const hangarBtn = this.add
-      .rectangle(GAME_WIDTH / 2, 575, 300, 56, 0x2f5e44)
-      .setStrokeStyle(2, 0xf4e4c1)
-      .setInteractive({ useHandCursor: true });
-    const hangarTxt = createCrispText(this, GAME_WIDTH / 2, 575, '前往机库升级', { fontSize: '18px', fontStyle: 'bold', color: '#fff' }).setOrigin(0.5);
-    hangarBtn.on('pointerdown', () => this.game.events.emit('game:quitToHangar'));
+    const hangar = createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 110,
+      306,
+      54,
+      '前往机库升级',
+      'olive',
+      () => this.game.events.emit('game:quitToHangar'),
+      '17px'
+    );
 
-    const selectBtn = this.add
-      .rectangle(GAME_WIDTH / 2, 650, 300, 54, 0xb84a27)
-      .setStrokeStyle(2, 0xffd166)
-      .setInteractive({ useHandCursor: true });
-    const selectTxt = createCrispText(this, GAME_WIDTH / 2, 650, '返回战区选关', { fontSize: '18px', fontStyle: 'bold', color: '#fff' }).setOrigin(0.5);
-    selectBtn.on('pointerdown', () => this.game.events.emit('game:quitToSelect'));
+    const select = createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 184,
+      306,
+      54,
+      '返回战区选关',
+      'crimson',
+      () => this.game.events.emit('game:quitToSelect'),
+      '17px'
+    );
 
-    this.victoryOverlay.add([dim, card, title, this.victoryBodyText, hangarBtn, hangarTxt, selectBtn, selectTxt]);
+    this.victoryOverlay.add([dim, card, title, this.victoryBodyText, hangar.container, select.container]);
   }
 
   private onHudUpdate(data: HudSnapshot): void {
     const ratio = Phaser.Math.Clamp(data.hp / Math.max(1, data.maxHp), 0, 1);
-    this.hpFill.setDisplaySize(162 * ratio, 14);
+    this.hpFill.setDisplaySize(170 * ratio, 14);
     this.hpFill.setFillStyle(ratio > 0.5 ? 0x52b788 : ratio > 0.3 ? 0xe9c46a : 0xe63946);
     this.hpText.setText(`HP ${Math.ceil(data.hp)}/${data.maxHp}`);
     this.starText.setText(`★ ${data.stars}`);
@@ -456,13 +462,14 @@ export class HudScene extends Phaser.Scene {
     this.shieldLabel.setText(data.shieldActive ? 'SHIELD\nON' : `SHIELD\nx${data.shields}`);
 
     if (data.bossName && typeof data.bossHpRatio === 'number' && data.bossHpRatio > 0) {
-      this.phaseBadgeText.setVisible(false);
+      this.phaseBadgeText.parentContainer?.setVisible(false);
       this.bossBarGroup.setVisible(true);
       this.bossBarName.setText(data.bossName);
-      this.bossBarFill.setDisplaySize(216 * Phaser.Math.Clamp(data.bossHpRatio, 0, 1), 10);
+      this.bossBarFill.setDisplaySize(220 * Phaser.Math.Clamp(data.bossHpRatio, 0, 1), 10);
     } else {
       this.bossBarGroup.setVisible(false);
-      this.phaseBadgeText.setVisible(true).setText(`PHASE ${data.phase} / 5`);
+      this.phaseBadgeText.parentContainer?.setVisible(true);
+      this.phaseBadgeText.setText(`PHASE ${data.phase} / 5`);
     }
 
     this.lowHpActive = data.hp > 0 && ratio <= 0.3;
@@ -501,9 +508,7 @@ export class HudScene extends Phaser.Scene {
     this.slowMoOverlay.setVisible(false);
     this.slowMoSkillGroup.setVisible(false);
     this.failStarsText.setText(`当前阶段：Phase ${payload.phase} / 5   •   已收集：★ ${payload.stars}`);
-    const canAdvance = payload.phase < 5;
-    this.failAdvanceBtn.setVisible(canAdvance);
-    this.failAdvanceTxt.setVisible(canAdvance);
+    this.failAdvanceGroup.setVisible(payload.phase < 5);
     this.failOverlay.setVisible(true);
   }
 

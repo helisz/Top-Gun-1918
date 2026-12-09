@@ -1,4 +1,5 @@
 import { tuning } from '../config/constants';
+import { audioManager } from '../core/AudioManager';
 import type { PoolStats } from '../core/PoolManager';
 import { saveManager } from '../core/SaveManager';
 import type { EnemyArchetype } from '../entities/Enemy';
@@ -27,6 +28,8 @@ interface PersistedDevState {
   showHitboxes: boolean;
   showRigDebug: boolean;
   showPerfHud: boolean;
+  hd2dEnabled: boolean;
+  bgmEnabled: boolean;
 }
 
 /**
@@ -69,6 +72,8 @@ class DevMenuImpl {
       if (typeof parsed.showHitboxes === 'boolean') tuning.showHitboxes = parsed.showHitboxes;
       if (typeof parsed.showRigDebug === 'boolean') tuning.showRigDebug = parsed.showRigDebug;
       if (typeof parsed.showPerfHud === 'boolean') tuning.showPerfHud = parsed.showPerfHud;
+      if (typeof parsed.hd2dEnabled === 'boolean') tuning.hd2dEnabled = parsed.hd2dEnabled;
+      if (typeof parsed.bgmEnabled === 'boolean') tuning.bgmEnabled = parsed.bgmEnabled;
     } catch {
       // Ignore storage errors
     }
@@ -86,6 +91,8 @@ class DevMenuImpl {
         showHitboxes: tuning.showHitboxes,
         showRigDebug: tuning.showRigDebug,
         showPerfHud: tuning.showPerfHud,
+        hd2dEnabled: tuning.hd2dEnabled,
+        bgmEnabled: tuning.bgmEnabled,
       };
       localStorage.setItem(DEV_STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -254,6 +261,12 @@ class DevMenuImpl {
         <label style="display:flex;justify-content:space-between;align-items:center;">
           <span>Max Weapon (5-way AP)</span><input id="dev-maxwep" type="checkbox" ${tuning.maxWeapon ? 'checked' : ''} />
         </label>
+        <label style="display:flex;justify-content:space-between;align-items:center;">
+          <span>HD-2D PostFX (Tilt-Shift)</span><input id="dev-hd2d" type="checkbox" ${tuning.hd2dEnabled ? 'checked' : ''} />
+        </label>
+        <label style="display:flex;justify-content:space-between;align-items:center;">
+          <span>WWI Dynamic BGM</span><input id="dev-bgm" type="checkbox" ${tuning.bgmEnabled ? 'checked' : ''} />
+        </label>
 
         <div style="border-top:1px solid #333;padding-top:6px;">
           <div style="display:flex;justify-content:space-between;">
@@ -341,6 +354,17 @@ class DevMenuImpl {
     };
     q<HTMLInputElement>('dev-maxwep').onchange = (e) => {
       tuning.maxWeapon = (e.target as HTMLInputElement).checked;
+      this.persist();
+    };
+    q<HTMLInputElement>('dev-hd2d').onchange = (e) => {
+      tuning.hd2dEnabled = (e.target as HTMLInputElement).checked;
+      this.persist();
+    };
+    q<HTMLInputElement>('dev-bgm').onchange = (e) => {
+      tuning.bgmEnabled = (e.target as HTMLInputElement).checked;
+      if (!tuning.bgmEnabled) {
+        audioManager.setBgmMode('off');
+      }
       this.persist();
     };
 

@@ -211,6 +211,69 @@ class AudioManagerImpl {
     osc.stop(t + 0.25);
   }
 
+  private bgmMode: 'off' | 'menu' | 'combat' | 'boss' = 'off';
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
+
+  public setBgmMode(mode: 'off' | 'menu' | 'combat' | 'boss'): void {
+    if (this.bgmMode === mode) return;
+    this.bgmMode = mode;
+    if (this.bgmTimer !== null) {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+    if (mode === 'off') return;
+    this.bgmStep = 0;
+    const stepMs = mode === 'boss' ? 190 : mode === 'combat' ? 240 : 420;
+    this.bgmTimer = window.setInterval(() => this.tickBgm(), stepMs);
+  }
+
+  private tickBgm(): void {
+    if (!this.ctx || !this.lowPass || this.muted || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const step = this.bgmStep++;
+
+    // Subtle vintage WWI brass bassline (D minor heroic march)
+    const menuNotes = [146.83, 174.61, 220.0, 196.0, 146.83, 130.81, 146.83, 110.0];
+    const combatNotes = [146.83, 146.83, 220.0, 196.0, 174.61, 164.81, 146.83, 130.81];
+    const bossNotes = [110.0, 116.54, 146.83, 110.0, 130.81, 123.47, 110.0, 98.0];
+
+    const seq = this.bgmMode === 'boss' ? bossNotes : this.bgmMode === 'combat' ? combatNotes : menuNotes;
+    const freq = seq[step % seq.length];
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = this.bgmMode === 'menu' ? 'triangle' : 'sawtooth';
+    osc.frequency.setValueAtTime(freq, t);
+
+    const vol = this.bgmMode === 'menu' ? 0.045 : 0.055;
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + (this.bgmMode === 'menu' ? 0.36 : 0.17));
+
+    osc.connect(gain);
+    gain.connect(this.lowPass);
+    osc.start(t);
+    osc.stop(t + 0.38);
+
+    // Light snare march tap on combat/boss off-beats
+    if (this.bgmMode !== 'menu' && step % 2 === 1) {
+      const len = Math.floor(this.ctx.sampleRate * 0.045);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const g2 = this.ctx.createGain();
+      g2.gain.setValueAtTime(0.035, t);
+      g2.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+      src.connect(g2);
+      g2.connect(this.lowPass);
+      src.start(t);
+    }
+  }
+
   public playSkill(): void {
     if (!this.canPlay('skill', 200) || !this.ctx || !this.lowPass) return;
     const t = this.ctx.currentTime;

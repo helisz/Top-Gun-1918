@@ -5,6 +5,7 @@ import { audioManager } from '../core/AudioManager';
 import { startNewRun } from '../core/RunState';
 import { DifficultyId, saveManager } from '../core/SaveManager';
 import { DIFFICULTY_MULT, STAGE_DEFS } from '../data/stages';
+import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
 const DIFFICULTIES: DifficultyId[] = ['normal', 'hard', 'insane', 'nightmare'];
 
@@ -19,7 +20,6 @@ export class StageSelectScene extends Phaser.Scene {
   private starBalanceText!: Phaser.GameObjects.Text;
   private medalTexts: Phaser.GameObjects.Text[] = [];
   private diffButtons: Array<{ bg: Phaser.GameObjects.Rectangle; txt: Phaser.GameObjects.Text }> = [];
-  private phaseNodeTexts: Phaser.GameObjects.Text[] = [];
 
   constructor() {
     super('StageSelectScene');
@@ -27,152 +27,163 @@ export class StageSelectScene extends Phaser.Scene {
 
   public create(): void {
     setupLogicalCamera(this.cameras.main, true);
-    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x161411);
+    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x161310);
 
-    // Header
-    createCrispText(this, GAME_WIDTH / 2, 54, '战区选择 · 8 大地貌', {
-        fontFamily: 'Georgia, serif',
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#f4e4c1',
-      })
-      .setOrigin(0.5);
+    // Subtle diagonal twilight ray backdrop
+    const bgGfx = this.add.graphics();
+    bgGfx.fillStyle(0xd4a359, 0.045);
+    bgGfx.fillTriangle(0, 0, 260, 0, GAME_WIDTH, GAME_HEIGHT);
 
-    this.starBalanceText = createCrispText(this, GAME_WIDTH - 20, 22, `★ ${saveManager.get().stars}`, {
-        fontFamily: 'monospace',
-        fontSize: '18px',
-        fontStyle: 'bold',
-        color: '#ffb703',
-      })
-      .setOrigin(1, 0);
+    // Top bar
+    createCrispText(this, GAME_WIDTH / 2, 46, '战区简报 · 8 大地貌', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '26px',
+      fontStyle: 'bold',
+      color: '#f4e4c1',
+      stroke: '#141210',
+      strokeThickness: 4,
+    }).setOrigin(0.5);
 
-    // Back button
-    const backBtn = this.add
-      .rectangle(52, 34, 76, 36, 0x2e2a25)
-      .setStrokeStyle(1.5, 0xb8ad98)
-      .setInteractive({ useHandCursor: true });
-    createCrispText(this, 52, 34, '← 返回', { fontFamily: 'sans-serif', fontSize: '14px', color: '#f4e4c1' })
-      .setOrigin(0.5);
-    backBtn.on('pointerdown', () => {
-      audioManager.unlock();
-      this.scene.start('MenuScene');
-    });
+    const starPill = createBrassPill(this, GAME_WIDTH - 68, 42, 114, 32, `★ ${saveManager.get().stars}`, '#ffd166', '15px');
+    this.starBalanceText = starPill.label;
 
-    // Stage Card Preview Frame
+    createBrassButton(
+      this,
+      54,
+      42,
+      82,
+      36,
+      '← 返回',
+      'dark',
+      () => this.scene.start('MenuScene'),
+      '13px'
+    );
+
+    // Riveted Military Dossier Card
     const cardY = 248;
-    this.add
-      .rectangle(GAME_WIDTH / 2, cardY, 440, 270, 0x24201b)
-      .setStrokeStyle(3, 0xd4a359);
+    createBrassPanel(this, GAME_WIDTH / 2, cardY, 448, 280, {
+      fill: 0x24201a,
+      border: 0xd4a359,
+    });
 
     this.terrainPreview = this.add
-      .tileSprite(GAME_WIDTH / 2, cardY - 30, 416, 170, STAGE_DEFS[0].terrainKey);
+      .tileSprite(GAME_WIDTH / 2, cardY - 32, 418, 168, STAGE_DEFS[0].terrainKey);
+    this.add.rectangle(GAME_WIDTH / 2, cardY - 32, 418, 168, 0x000000, 0.22);
+    this.add.rectangle(GAME_WIDTH / 2, cardY - 32, 418, 168).setStrokeStyle(2, 0x8f7a56);
 
-    this.add.rectangle(GAME_WIDTH / 2, cardY - 30, 416, 170, 0x000000, 0.25);
-
-    this.biomeTag = createCrispText(this, GAME_WIDTH / 2, cardY - 90, '', {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#ffd166',
-        backgroundColor: 'rgba(20,18,16,0.78)',
-        padding: { x: 10, y: 4 },
-      })
-      .setOrigin(0.5);
+    const tagPill = createBrassPill(this, GAME_WIDTH / 2, cardY - 94, 300, 26, '', '#ffd166', '12px');
+    this.biomeTag = tagPill.label;
 
     this.stageTitle = createCrispText(this, GAME_WIDTH / 2, cardY + 76, '', {
-        fontFamily: 'Georgia, serif',
-        fontSize: '26px',
-        fontStyle: 'bold',
-        color: '#fff8eb',
-      })
-      .setOrigin(0.5);
+      fontFamily: 'Georgia, serif',
+      fontSize: '25px',
+      fontStyle: 'bold',
+      color: '#fff8eb',
+      stroke: '#141210',
+      strokeThickness: 4,
+    }).setOrigin(0.5);
 
-    this.bossText = createCrispText(this, GAME_WIDTH / 2, cardY + 108, '', {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        color: '#ff9b85',
-      })
-      .setOrigin(0.5);
+    this.bossText = createCrispText(this, GAME_WIDTH / 2, cardY + 109, '', {
+      fontFamily: 'monospace',
+      fontSize: '13px',
+      color: '#ff9b85',
+    }).setOrigin(0.5);
 
-    // Prev / Next Stage Arrows
-    const prevBtn = this.add
-      .circle(32, cardY, 24, 0x2e2a25, 0.92)
-      .setStrokeStyle(2, 0xf4e4c1)
-      .setInteractive({ useHandCursor: true });
-    createCrispText(this, 32, cardY, '◀', { fontSize: '20px', color: '#f4e4c1' }).setOrigin(0.5);
-    prevBtn.on('pointerdown', () => {
-      audioManager.unlock();
-      this.selectedIdx = (this.selectedIdx - 1 + STAGE_DEFS.length) % STAGE_DEFS.length;
-      this.refreshUI();
+    // Tactile Prev / Next Brass Buttons
+    createBrassButton(
+      this,
+      30,
+      cardY,
+      44,
+      64,
+      '◀',
+      'brass',
+      () => {
+        this.selectedIdx = (this.selectedIdx - 1 + STAGE_DEFS.length) % STAGE_DEFS.length;
+        audioManager.playStarPickup();
+        this.refreshUI();
+      },
+      '18px'
+    );
+
+    createBrassButton(
+      this,
+      GAME_WIDTH - 30,
+      cardY,
+      44,
+      64,
+      '▶',
+      'brass',
+      () => {
+        this.selectedIdx = (this.selectedIdx + 1) % STAGE_DEFS.length;
+        audioManager.playStarPickup();
+        this.refreshUI();
+      },
+      '18px'
+    );
+
+    // 5-Phase Route Preview Panel
+    const stripY = 452;
+    createBrassPanel(this, GAME_WIDTH / 2, stripY, 496, 102, {
+      fill: 0x1d1a16,
+      border: 0x8f7a56,
+      rivets: false,
     });
-
-    const nextBtn = this.add
-      .circle(GAME_WIDTH - 32, cardY, 24, 0x2e2a25, 0.92)
-      .setStrokeStyle(2, 0xf4e4c1)
-      .setInteractive({ useHandCursor: true });
-    createCrispText(this, GAME_WIDTH - 32, cardY, '▶', { fontSize: '20px', color: '#f4e4c1' }).setOrigin(0.5);
-    nextBtn.on('pointerdown', () => {
-      audioManager.unlock();
-      this.selectedIdx = (this.selectedIdx + 1) % STAGE_DEFS.length;
-      this.refreshUI();
-    });
-
-    // 5-Phase Route Preview Strip
-    const stripY = 445;
-    createCrispText(this, GAME_WIDTH / 2, stripY - 34, '本关 5 阶段路线（含奖励关与战地商人）', {
-        fontFamily: 'sans-serif',
-        fontSize: '13px',
-        color: '#bfb5a2',
-      })
-      .setOrigin(0.5);
+    createCrispText(this, GAME_WIDTH / 2, stripY - 34, '本关 5 阶段作战航线（含奖励补给与战地商人）', {
+      fontFamily: 'sans-serif',
+      fontSize: '12px',
+      color: '#d4c8b0',
+    }).setOrigin(0.5);
 
     const line = this.add.graphics();
-    line.lineStyle(2, 0x8f826c, 0.7);
-    line.lineBetween(70, stripY, GAME_WIDTH - 70, stripY);
+    line.lineStyle(2, 0xc9a35e, 0.65);
+    line.lineBetween(72, stripY + 10, GAME_WIDTH - 72, stripY + 10);
 
     const icons = ['1\n前锋', '2\n补给★', '3\n突破', '4\n商人🛒', '5\nBOSS'];
-    const colors = [0x3b4252, 0x3b522a, 0x3b4252, 0x5c461d, 0x6b2222];
-    this.phaseNodeTexts = [];
+    const colors = [0x2e3b4a, 0x355228, 0x2e3b4a, 0x6b4c18, 0x732020];
     for (let i = 0; i < 5; i++) {
-      const nx = 70 + i * 100;
-      this.add.circle(nx, stripY, 26, colors[i]).setStrokeStyle(2, 0xf4e4c1);
-      const t = createCrispText(this, nx, stripY, icons[i], {
-          fontFamily: 'sans-serif',
-          fontSize: '11px',
-          fontStyle: 'bold',
-          color: '#fff8eb',
-          align: 'center',
-        })
-        .setOrigin(0.5);
-      this.phaseNodeTexts.push(t);
+      const nx = 72 + i * 99;
+      this.add.circle(nx, stripY + 10, 24, colors[i]).setStrokeStyle(2, 0xe6c27a);
+      createCrispText(this, nx, stripY + 10, icons[i], {
+        fontFamily: 'sans-serif',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#fff8eb',
+        align: 'center',
+      }).setOrigin(0.5);
     }
 
-    // Difficulty Selector (4 tiers)
-    const diffY = 550;
-    createCrispText(this, GAME_WIDTH / 2, diffY - 34, '难度等级（越高星星倍率越高）', {
-        fontFamily: 'sans-serif',
-        fontSize: '13px',
-        color: '#bfb5a2',
-      })
-      .setOrigin(0.5);
+    // Difficulty Selector Panel
+    const diffY = 568;
+    createBrassPanel(this, GAME_WIDTH / 2, diffY, 496, 86, {
+      fill: 0x1d1a16,
+      border: 0x8f7a56,
+      rivets: false,
+    });
+    createCrispText(this, GAME_WIDTH / 2, diffY - 28, '任务难度（高难度星星倍率最高 3x）', {
+      fontFamily: 'sans-serif',
+      fontSize: '12px',
+      color: '#d4c8b0',
+    }).setOrigin(0.5);
 
     this.diffButtons = [];
     DIFFICULTIES.forEach((d, idx) => {
-      const bx = 86 + idx * 122;
+      const bx = 92 + idx * 118;
       const bg = this.add
-        .rectangle(bx, diffY, 110, 44, 0x26221d)
+        .rectangle(bx, diffY + 12, 108, 42, 0x26221d)
         .setStrokeStyle(2, 0x736958)
         .setInteractive({ useHandCursor: true });
       const info = DIFFICULTY_MULT[d];
-      const txt = createCrispText(this, bx, diffY, `${info.label}\n${info.starMult}x ★`, {
-          fontFamily: 'monospace',
-          fontSize: '12px',
-          color: '#dcd3c0',
-          align: 'center',
-        })
-        .setOrigin(0.5);
+      const txt = createCrispText(this, bx, diffY + 12, `${info.label} ${info.starMult}x★`, {
+        fontFamily: 'monospace',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#dcd3c0',
+        align: 'center',
+      }).setOrigin(0.5);
       bg.on('pointerdown', () => {
         audioManager.unlock();
+        audioManager.playStarPickup();
         this.diffIdx = idx;
         this.refreshUI();
       });
@@ -180,63 +191,58 @@ export class StageSelectScene extends Phaser.Scene {
     });
 
     // 4-Medal Status Strip
-    const medalY = 640;
-    createCrispText(this, GAME_WIDTH / 2, medalY - 28, '本关 4 枚勋章进度', {
-        fontFamily: 'sans-serif',
-        fontSize: '13px',
-        color: '#bfb5a2',
-      })
-      .setOrigin(0.5);
-
+    const medalY = 664;
+    createBrassPanel(this, GAME_WIDTH / 2, medalY, 496, 68, {
+      fill: 0x1d1a16,
+      border: 0x8f7a56,
+      rivets: false,
+    });
     this.medalTexts = [];
     for (let i = 0; i < 4; i++) {
-      const mx = 86 + i * 122;
-      this.add.rectangle(mx, medalY + 6, 112, 34, 0x211d18).setStrokeStyle(1, 0x544b3d);
-      const mt = createCrispText(this, mx, medalY + 6, '', {
-          fontFamily: 'sans-serif',
-          fontSize: '11px',
-          color: '#8c8370',
-        })
-        .setOrigin(0.5);
+      const mx = 92 + i * 118;
+      const mt = createCrispText(this, mx, medalY, '', {
+        fontFamily: 'sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#8c8370',
+      }).setOrigin(0.5);
       this.medalTexts.push(mt);
     }
 
     // Bottom Actions: Hangar + Launch Sortie
-    const hangarBtn = this.add
-      .rectangle(140, 775, 200, 62, 0x3b4c5e)
-      .setStrokeStyle(2, 0xf4e4c1)
-      .setInteractive({ useHandCursor: true });
-    createCrispText(this, 140, 775, '机库升级', {
-        fontFamily: 'sans-serif',
-        fontSize: '20px',
-        fontStyle: 'bold',
-        color: '#fff8eb',
-      })
-      .setOrigin(0.5);
-    hangarBtn.on('pointerdown', () => {
-      audioManager.unlock();
-      this.scene.start('HangarScene', { returnTo: 'StageSelectScene' });
-    });
+    const bottomY = Math.min(GAME_HEIGHT - 84, 785);
+    createBrassButton(
+      this,
+      142,
+      bottomY,
+      204,
+      62,
+      '机库升级',
+      'slate',
+      () => {
+        audioManager.playStarPickup();
+        this.scene.start('HangarScene', { returnTo: 'StageSelectScene' });
+      },
+      '19px'
+    );
 
-    const launchBtn = this.add
-      .rectangle(380, 775, 230, 62, 0xb84a27)
-      .setStrokeStyle(3, 0xffd166)
-      .setInteractive({ useHandCursor: true });
-    createCrispText(this, 380, 775, '出击 SORTIE ▶', {
-        fontFamily: 'sans-serif',
-        fontSize: '22px',
-        fontStyle: 'bold',
-        color: '#fff8eb',
-      })
-      .setOrigin(0.5);
-    launchBtn.on('pointerdown', () => {
-      audioManager.unlock();
-      audioManager.playSkill();
-      const stage = STAGE_DEFS[this.selectedIdx];
-      const diff = DIFFICULTIES[this.diffIdx];
-      startNewRun(stage.id, diff);
-      this.scene.start('PhaseMapScene', { fromPhase: 0, toPhase: 1 });
-    });
+    createBrassButton(
+      this,
+      382,
+      bottomY,
+      232,
+      62,
+      '出击 SORTIE ▶',
+      'crimson',
+      () => {
+        audioManager.playSkill();
+        const stage = STAGE_DEFS[this.selectedIdx];
+        const diff = DIFFICULTIES[this.diffIdx];
+        startNewRun(stage.id, diff);
+        this.scene.start('PhaseMapScene', { fromPhase: 0, toPhase: 1 });
+      },
+      '21px'
+    );
 
     this.refreshUI();
   }
@@ -246,16 +252,16 @@ export class StageSelectScene extends Phaser.Scene {
     const diff = DIFFICULTIES[this.diffIdx];
 
     this.terrainPreview.setTexture(stage.terrainKey);
-    this.biomeTag.setText(`STAGE ${stage.id} / ${STAGE_DEFS.length}  •  ${stage.biomeLabel}`);
+    this.biomeTag.setText(`STAGE ${stage.id}/${STAGE_DEFS.length}  •  ${stage.biomeLabel}`);
     this.stageTitle.setText(stage.name);
     this.bossText.setText(`关底 Boss：${stage.bossName}`);
     this.starBalanceText.setText(`★ ${saveManager.get().stars}`);
 
     this.diffButtons.forEach((btn, idx) => {
       const selected = idx === this.diffIdx;
-      btn.bg.setFillStyle(selected ? 0x5c3e18 : 0x26221d);
-      btn.bg.setStrokeStyle(2, selected ? 0xffb703 : 0x736958);
-      btn.txt.setColor(selected ? '#ffd166' : '#dcd3c0');
+      btn.bg.setFillStyle(selected ? 0x6b4717 : 0x26221d);
+      btn.bg.setStrokeStyle(2, selected ? 0xffd166 : 0x6e6453);
+      btn.txt.setColor(selected ? '#fff3b0' : '#bfb5a2');
     });
 
     const medals = saveManager.getMedals(stage.id, diff);

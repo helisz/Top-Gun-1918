@@ -12,7 +12,17 @@ import { devMenu, MiniGameKind } from '../debug/DevMenu';
 import { Boss } from '../entities/Boss';
 import { EnemyArchetype } from '../entities/Enemy';
 import { Player } from '../entities/Player';
+import { HD2D_POSTFX_KEY, Hd2dWorldPostFx } from '../visuals/Hd2dPostFx';
 import { TEXTURES } from '../visuals/TextureFactory';
+
+interface AmbientMote {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  alpha: number;
+}
 
 export class GameScene extends Phaser.Scene {
   private worldCam!: Phaser.Cameras.Scene2D.Camera;
@@ -21,6 +31,11 @@ export class GameScene extends Phaser.Scene {
   private terrain!: Phaser.GameObjects.TileSprite;
   private clouds: Phaser.GameObjects.Image[] = [];
   private searchlightGfx!: Phaser.GameObjects.Graphics;
+  private ambientMotes: AmbientMote[] = [];
+
+  private hd2dAttached = false;
+  private hd2dAutoDisabled = false;
+  private lowFpsTimer = 0;
 
   private inputCtrl!: InputController;
   private pools!: PoolManager;
@@ -70,11 +85,15 @@ export class GameScene extends Phaser.Scene {
     this.phaseTransitioning = false;
     this.hitstopTimer = 0;
     this.sceneAge = 0;
+    this.hd2dAttached = false;
+    this.hd2dAutoDisabled = false;
+    this.lowFpsTimer = 0;
 
     // 1. Dual-Camera Isolation Skeleton (pixel-aligned WorldCamera vs ActionCamera)
     this.worldCam = setupLogicalCamera(this.cameras.main, true);
     this.worldCam.setBackgroundColor(this.stageDef.bgTint);
     this.actionCam = setupLogicalCamera(this.cameras.add(0, 0, this.scale.width, this.scale.height), true);
+    this.syncHd2dPipeline();
 
     // 2. Biome Terrain & Low Parallax Clouds
     this.terrain = this.add
@@ -94,6 +113,22 @@ export class GameScene extends Phaser.Scene {
 
     this.searchlightGfx = this.add.graphics().setDepth(DEPTH.LIGHT_RAYS);
     this.actionCam.ignore(this.searchlightGfx);
+
+    // Pre-allocate 18 biome ambient air motes (zero-GC)
+    this.ambientMotes = [];
+    const isRain =
+      this.stageDef.biome === 'ocean' || this.stageDef.biome === 'jungle' || this.stageDef.biome === 'city_london';
+    const isEmber = this.stageDef.biome === 'volcano' || this.stageDef.biome === 'ruhr_night';
+    for (let i = 0; i < 18; i++) {
+      this.ambientMotes.push({
+        x: Math.random() * GAME_WIDTH,
+        y: Math.random() * GAME_HEIGHT,
+        vx: isRain ? -18 - Math.random() * 14 : (Math.random() - 0.5) * (isEmber ? 28 : 16),
+        vy: isRain ? 180 + Math.random() * 90 : isEmber ? 35 + Math.random() * 45 : 42 + Math.random() * 32,
+        size: isRain ? 10 + Math.random() * 8 : 1.5 + Math.random() * 2.2,
+        alpha: 0.25 + Math.random() * 0.45,
+      });
+    }
 
     // 3. Pre-allocated Zero-GC Object Pools, Player & Multi-Part Boss
     this.pools = new PoolManager(this);
@@ -198,6 +233,10 @@ export class GameScene extends Phaser.Scene {
     this.startCurrentPhase();
 
     this.events.once('shutdown', () => {
+      if (this.hd2dAttached) {
+        this.worldCam.removePostPipeline(HD2D_POSTFX_KEY);
+        this.hd2dAttached = false;
+      }
       this.inputCtrl.destroy();
       devMenu.bindActions(null);
       document.removeEventListener('visibilitychange', this.visibilityHandler);
@@ -214,6 +253,24 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off('game:quitToHangar', this.quitToHangar, this);
       this.game.events.off('game:viewportResized', this.onViewportResized, this);
     });
+  }
+
+  private syncHd2dPipeline(): void {
+    const isWebGL = this.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer;
+    const shouldAttach = isWebGL && tuning.hd2dEnabled && !this.hd2dAutoDisabled;
+    if (shouldAttach && !this.hd2dAttached) {
+      this.worldCam.setPostPipeline(HD2D_POSTFX_KEY);
+      const fx = this.worldCam.getPostPipeline(HD2D_POSTFX_KEY);
+      const pipeline = Array.isArray(fx) ? fx[0] : fx;
+      if (pipeline instanceof Hd2dWorldPostFx) {
+        const tintColor = Phaser.Display.Color.HexStringToColor(this.stageDef.accentHex).color;
+        pipeline.setBiomeTint(tintColor);
+      }
+      this.hd2dAttached = true;
+    } else if (!shouldAttach && this.hd2dAttached) {
+      this.worldCam.removePostPipeline(HD2D_POSTFX_KEY);
+      this.hd2dAttached = false;
+    }
   }
 
   private onViewportResized(): void {
@@ -249,6 +306,12 @@ export class GameScene extends Phaser.Scene {
     this.merchantActive = false;
     this.volcanoRockTimer = 2.4;
     this.magmaRock.active = false;
+
+    if (tuning.bgmEnabled) {
+      audioManager.setBgmMode(phaseCfg.kind === 'boss' ? 'boss' : 'combat');
+    } else {
+      audioManager.setBgmMode('off');
+    }
 
     this.game.events.emit('hud:banner', `PHASE ${phaseCfg.phase} · ${phaseCfg.title}`);
 
@@ -398,6 +461,7 @@ export class GameScene extends Phaser.Scene {
     this.bankPartialStarsOnExit();
     this.setPaused(false);
     audioManager.setSlowMoFilter(false);
+    audioManager.setBgmMode(tuning.bgmEnabled ? 'menu' : 'off');
     this.scene.stop('HudScene');
     this.scene.start('StageSelectScene');
   }
@@ -406,6 +470,7 @@ export class GameScene extends Phaser.Scene {
     this.bankPartialStarsOnExit();
     this.setPaused(false);
     audioManager.setSlowMoFilter(false);
+    audioManager.setBgmMode(tuning.bgmEnabled ? 'menu' : 'off');
     this.scene.stop('HudScene');
     this.scene.start('HangarScene', { returnTo: 'StageSelectScene' });
   }
@@ -667,7 +732,21 @@ export class GameScene extends Phaser.Scene {
     const dtSec = rawDtSec * timeScale;
     this.sceneAge += dtSec;
 
-    // 1. Scroll Biome Terrain & Low Clouds + Searchlight Beams (City London / Ruhr Night)
+    // 0. HD-2D PostFX live toggle + <46 FPS 2s auto-degrade guardrail
+    if (this.sceneAge > 2.5 && this.hd2dAttached) {
+      if (this.game.loop.actualFps < 46) {
+        this.lowFpsTimer += rawDtSec;
+        if (this.lowFpsTimer >= 2.0) {
+          this.hd2dAutoDisabled = true;
+          this.lowFpsTimer = 0;
+        }
+      } else {
+        this.lowFpsTimer = Math.max(0, this.lowFpsTimer - rawDtSec);
+      }
+    }
+    this.syncHd2dPipeline();
+
+    // 1. Scroll Biome Terrain & Low Clouds + HD-2D God Rays, Searchlights & Ambient Air Motes
     this.terrain.tilePositionY -= this.terrainScrollSpeed * dtSec;
     for (const c of this.clouds) {
       c.y += this.terrainScrollSpeed * 1.35 * dtSec;
@@ -678,12 +757,47 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.searchlightGfx.clear();
+    if (tuning.hd2dEnabled && !this.hd2dAutoDisabled) {
+      // Subtle diagonal sunlit God Rays (or cool moonlight shafts on night maps)
+      const rayColor = this.stageDef.hasSearchlight ? 0xa5c9ff : 0xffe4a0;
+      const rayAlpha = this.stageDef.hasSearchlight ? 0.04 : 0.06;
+      const drift = Math.sin(this.sceneAge * 0.35) * 28;
+      this.searchlightGfx.fillStyle(rayColor, rayAlpha);
+      this.searchlightGfx.fillTriangle(-40 + drift, 0, 120 + drift, 0, GAME_WIDTH * 0.62 + drift, GAME_HEIGHT);
+      this.searchlightGfx.fillTriangle(190 - drift, 0, 320 - drift, 0, GAME_WIDTH + 90 - drift, GAME_HEIGHT);
+    }
+
     if (this.stageDef.hasSearchlight) {
       const lx = GAME_WIDTH / 2 + Math.sin(this.sceneAge * 0.9) * 210;
       this.searchlightGfx.fillStyle(0xf8f9fa, 0.11);
       this.searchlightGfx.fillTriangle(40, GAME_HEIGHT, lx - 45, 0, lx + 45, 0);
       const rx = GAME_WIDTH / 2 + Math.cos(this.sceneAge * 0.7) * 200;
       this.searchlightGfx.fillTriangle(GAME_WIDTH - 40, GAME_HEIGHT, rx - 40, 0, rx + 40, 0);
+    }
+
+    // Biome ambient air particles (rain streaks / volcanic embers / sunlit dust)
+    const isRain =
+      this.stageDef.biome === 'ocean' || this.stageDef.biome === 'jungle' || this.stageDef.biome === 'city_london';
+    const isEmber = this.stageDef.biome === 'volcano' || this.stageDef.biome === 'ruhr_night';
+    const moteColor = isEmber ? 0xff7b29 : isRain ? 0xc8e6ff : 0xfff0c2;
+    for (let i = 0; i < this.ambientMotes.length; i++) {
+      const m = this.ambientMotes[i];
+      m.x += m.vx * dtSec;
+      m.y += m.vy * dtSec;
+      if (m.y > GAME_HEIGHT + 14) {
+        m.y = -14;
+        m.x = Math.random() * GAME_WIDTH;
+      }
+      if (m.x < -14) m.x = GAME_WIDTH + 14;
+      if (m.x > GAME_WIDTH + 14) m.x = -14;
+
+      if (isRain) {
+        this.searchlightGfx.lineStyle(1, moteColor, m.alpha * 0.55);
+        this.searchlightGfx.lineBetween(m.x, m.y, m.x - 2, m.y + m.size);
+      } else {
+        this.searchlightGfx.fillStyle(moteColor, m.alpha * 0.65);
+        this.searchlightGfx.fillCircle(m.x, m.y, m.size);
+      }
     }
 
     // 2. Player Update (with subtle Desert crosswind if biome hasCrosswind)

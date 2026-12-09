@@ -41,7 +41,8 @@ export const TEXTURES = {
  * In Phase 5, these keys map 1:1 to final HD-2D Texture Atlases with zero gameplay changes.
  */
 export function generateProceduralTextures(scene: Phaser.Scene): void {
-  if (scene.textures.exists(TEXTURES.PLAYER_LEVEL)) return;
+  const needs = (key: string): boolean => !scene.textures.exists(key);
+  const gen = (g: Phaser.GameObjects.Graphics, key: string, w: number, h: number): void => { if (needs(key)) gen(g, key, w, h); };
 
   // 1. Player Sopwith Camel — 5 banking keyframes (-2, -1, 0, +1, +2)
   const bankConfigs: Array<{ key: string; wingScaleX: number; tiltOffset: number }> = [
@@ -53,6 +54,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
   ];
 
   for (const cfg of bankConfigs) {
+    if (!needs(cfg.key)) continue;
     const g = scene.add.graphics();
     const cx = 32;
     const cy = 32;
@@ -97,8 +99,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xe8f4ff, 0.9);
     g.fillCircle(cx - 1, cy + 2, 1.4);
 
-    g.generateTexture(cfg.key, 64, 64);
-    g.destroy();
+    gen(g, cfg.key, 64, 64);
   }
 
   // 2. Spinning propeller blur
@@ -108,8 +109,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillRect(2, 3, 20, 2);
     g.fillStyle(0x3a3228, 1);
     g.fillCircle(12, 4, 2);
-    g.generateTexture(TEXTURES.PROPELLER, 24, 8);
-    g.destroy();
+    gen(g, TEXTURES.PROPELLER, 24, 8);
   }
 
   // 3. Altitude shadow
@@ -119,8 +119,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillRect(6, 18, 44, 12);
     g.fillRect(23, 8, 10, 36);
     g.fillRect(18, 38, 20, 6);
-    g.generateTexture(TEXTURES.SHADOW_PLANE, 56, 56);
-    g.destroy();
+    gen(g, TEXTURES.SHADOW_PLANE, 56, 56);
   }
 
   // 4. Enemy Fokker Dr.I (Red Triplane, facing down)
@@ -151,8 +150,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     // Nose
     g.fillStyle(0x333333, 1);
     g.fillRect(cx - 4, cy + 13, 8, 4);
-    g.generateTexture(TEXTURES.ENEMY_FOKKER, 48, 48);
-    g.destroy();
+    gen(g, TEXTURES.ENEMY_FOKKER, 48, 48);
   }
 
   // 5. Enemy Albatros D.Va (Sniper interceptor, dark slate + yellow nose)
@@ -171,8 +169,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     // Yellow sniper nose
     g.fillStyle(0xe8b931, 1);
     g.fillRect(cx - 5, cy + 12, 10, 6);
-    g.generateTexture(TEXTURES.ENEMY_ALBATROS, 56, 56);
-    g.destroy();
+    gen(g, TEXTURES.ENEMY_ALBATROS, 56, 56);
   }
 
   // 6. Ground Flak 88mm Base (2.5D south-facing thickness for HD-2D diorama feel)
@@ -192,8 +189,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     // Sandbag ring
     g.fillStyle(0x877b63, 1);
     g.fillCircle(26, 24, 14);
-    g.generateTexture(TEXTURES.ENEMY_FLAK_BASE, 56, 56);
-    g.destroy();
+    gen(g, TEXTURES.ENEMY_FLAK_BASE, 56, 56);
   }
 
   // 7. Ground Flak Turret (rotates independently)
@@ -205,8 +201,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillRect(20, 17, 18, 6);
     g.fillStyle(0xb5533c, 1);
     g.fillRect(34, 17, 4, 6);
-    g.generateTexture(TEXTURES.ENEMY_FLAK_TURRET, 40, 40);
-    g.destroy();
+    gen(g, TEXTURES.ENEMY_FLAK_TURRET, 40, 40);
   }
 
   // 8. Player tracer bullet (crisp warm gold)
@@ -216,8 +211,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillRoundedRect(2, 0, 4, 16, 2);
     g.fillStyle(0xffa62b, 0.85);
     g.fillRoundedRect(1, 4, 6, 12, 2);
-    g.generateTexture(TEXTURES.BULLET_PLAYER, 8, 16);
-    g.destroy();
+    gen(g, TEXTURES.BULLET_PLAYER, 8, 16);
   }
 
   // 9. Enemy bullet (High-contrast orange-red core + bright white outline for readability)
@@ -229,8 +223,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillCircle(8, 8, 4.6);
     g.fillStyle(0xffe169, 1);
     g.fillCircle(8, 8, 2.2);
-    g.generateTexture(TEXTURES.BULLET_ENEMY, 16, 16);
-    g.destroy();
+    gen(g, TEXTURES.BULLET_ENEMY, 16, 16);
   }
 
   // 10. Sniper bullet (bright magenta-white needle)
@@ -240,8 +233,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillRoundedRect(2, 0, 8, 20, 4);
     g.fillStyle(0xff1e78, 1);
     g.fillRoundedRect(4, 2, 4, 16, 2);
-    g.generateTexture(TEXTURES.BULLET_SNIPER, 12, 20);
-    g.destroy();
+    gen(g, TEXTURES.BULLET_SNIPER, 12, 20);
   }
 
   // 11. Star pickup (golden brass WWI medal star)
@@ -265,8 +257,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
       ],
       true
     );
-    g.generateTexture(TEXTURES.STAR, 24, 24);
-    g.destroy();
+    gen(g, TEXTURES.STAR, 24, 24);
   }
 
   // 12. Particles (Spark, Smoke, Additive Glow)
@@ -274,15 +265,13 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     const g = scene.add.graphics();
     g.fillStyle(0xffffff, 1);
     g.fillRect(0, 0, 5, 5);
-    g.generateTexture(TEXTURES.PARTICLE_SPARK, 5, 5);
-    g.destroy();
+    gen(g, TEXTURES.PARTICLE_SPARK, 5, 5);
   }
   {
     const g = scene.add.graphics();
     g.fillStyle(0xffffff, 0.75);
     g.fillCircle(10, 10, 9);
-    g.generateTexture(TEXTURES.PARTICLE_SMOKE, 20, 20);
-    g.destroy();
+    gen(g, TEXTURES.PARTICLE_SMOKE, 20, 20);
   }
   {
     const g = scene.add.graphics();
@@ -290,8 +279,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillCircle(16, 16, 15);
     g.fillStyle(0xffe8a3, 0.7);
     g.fillCircle(16, 16, 7);
-    g.generateTexture(TEXTURES.PARTICLE_GLOW, 32, 32);
-    g.destroy();
+    gen(g, TEXTURES.PARTICLE_GLOW, 32, 32);
   }
 
   // 13. Scorched ground crater
@@ -301,8 +289,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillCircle(24, 24, 18);
     g.fillStyle(0x383026, 0.6);
     g.fillCircle(24, 24, 11);
-    g.generateTexture(TEXTURES.CRATER, 48, 48);
-    g.destroy();
+    gen(g, TEXTURES.CRATER, 48, 48);
   }
 
   // 14. Low-altitude atmospheric cloud wisp
@@ -312,8 +299,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillCircle(50, 40, 36);
     g.fillCircle(88, 44, 30);
     g.fillCircle(30, 48, 24);
-    g.generateTexture(TEXTURES.CLOUD, 128, 84);
-    g.destroy();
+    gen(g, TEXTURES.CLOUD, 128, 84);
   }
 
   // 15. Flanders Wetland scrolling terrain tile (muted WWI khaki/mud/trench lines)
@@ -354,8 +340,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.lineTo(132, 104);
     g.strokePath();
 
-    g.generateTexture(TEXTURES.TERRAIN_TILE, 256, 256);
-    g.destroy();
+    gen(g, TEXTURES.TERRAIN_TILE, 256, 256);
   }
 
   // 16. Naval Destroyer (medium armor, 2.5D hull)
@@ -375,8 +360,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillRect(17, 22, 14, 24);
     g.fillStyle(0x232a30, 1);
     g.fillCircle(24, 30, 5);
-    g.generateTexture(TEXTURES.ENEMY_DESTROYER, 48, 72);
-    g.destroy();
+    gen(g, TEXTURES.ENEMY_DESTROYER, 48, 72);
   }
 
   // 17. U-Boot (Surfaced & Submerged silhouette)
@@ -390,8 +374,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillRoundedRect(16, 24, 8, 18, 3);
     g.fillStyle(0xe8b931, 1);
     g.fillCircle(20, 32, 2.5);
-    g.generateTexture(TEXTURES.ENEMY_UBOOT, 40, 72);
-    g.destroy();
+    gen(g, TEXTURES.ENEMY_UBOOT, 40, 72);
   }
   {
     const g = scene.add.graphics();
@@ -399,8 +382,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillRoundedRect(13, 8, 14, 54, 7);
     g.fillStyle(0x90e0ef, 0.55);
     g.fillCircle(20, 32, 3);
-    g.generateTexture(TEXTURES.ENEMY_UBOOT_SUB, 40, 72);
-    g.destroy();
+    gen(g, TEXTURES.ENEMY_UBOOT_SUB, 40, 72);
   }
 
   // 18. Bonus Supply Transport Plane (golden-cream cargo plane)
@@ -414,8 +396,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.strokeRect(6, 20, 52, 14);
     g.fillStyle(0xffb703, 1);
     g.fillCircle(32, 27, 6);
-    g.generateTexture(TEXTURES.ENEMY_SUPPLY, 64, 60);
-    g.destroy();
+    gen(g, TEXTURES.ENEMY_SUPPLY, 64, 60);
   }
 
   // 19. Multi-Part Boss Hull + Destructible Turret/Engine Part + Wreck
@@ -437,8 +418,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillStyle(0x1b1b1b, 1);
     g.fillRect(137, 46, 6, 18);
     g.fillRect(131, 52, 18, 6);
-    g.generateTexture(TEXTURES.BOSS_HULL, 280, 132);
-    g.destroy();
+    gen(g, TEXTURES.BOSS_HULL, 280, 132);
   }
   {
     const g = scene.add.graphics();
@@ -450,8 +430,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillCircle(22, 22, 10);
     g.fillStyle(0xff595e, 1);
     g.fillCircle(22, 22, 4);
-    g.generateTexture(TEXTURES.BOSS_PART, 44, 44);
-    g.destroy();
+    gen(g, TEXTURES.BOSS_PART, 44, 44);
   }
   {
     const g = scene.add.graphics();
@@ -461,8 +440,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.strokeRoundedRect(4, 4, 36, 36, 6);
     g.fillStyle(0x0d0c0c, 1);
     g.fillCircle(22, 22, 11);
-    g.generateTexture(TEXTURES.BOSS_PART_WRECK, 44, 44);
-    g.destroy();
+    gen(g, TEXTURES.BOSS_PART_WRECK, 44, 44);
   }
 
   // 20. Allied Rescue Pilot (white parachute + waving pilot + flare)
@@ -477,8 +455,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillCircle(18, 29, 5);
     g.fillStyle(0xffd166, 1);
     g.fillCircle(18, 29, 2);
-    g.generateTexture(TEXTURES.RESCUE_PILOT, 36, 38);
-    g.destroy();
+    gen(g, TEXTURES.RESCUE_PILOT, 36, 38);
   }
 
   // 21. In-Run Power-Ups (Overdrive & Repair)
@@ -491,8 +468,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xffffff, 1);
     g.fillTriangle(16, 6, 9, 17, 16, 17);
     g.fillTriangle(16, 26, 23, 15, 16, 15);
-    g.generateTexture(TEXTURES.POWERUP_OVERDRIVE, 32, 32);
-    g.destroy();
+    gen(g, TEXTURES.POWERUP_OVERDRIVE, 32, 32);
   }
   {
     const g = scene.add.graphics();
@@ -503,8 +479,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xffffff, 1);
     g.fillRect(13, 7, 6, 18);
     g.fillRect(7, 13, 18, 6);
-    g.generateTexture(TEXTURES.POWERUP_REPAIR, 32, 32);
-    g.destroy();
+    gen(g, TEXTURES.POWERUP_REPAIR, 32, 32);
   }
 
   // 22. Remaining 7 Biome Terrain Tiles (256x256 seamless-ish patterns)
@@ -527,8 +502,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillRect(40, 50, 26, 3);
     g.fillRect(170, 140, 32, 3);
     g.fillRect(95, 210, 22, 3);
-    g.generateTexture('terrain_ocean', 256, 256);
-    g.destroy();
+    gen(g, 'terrain_ocean', 256, 256);
   }
 
   // City 1: Marne Historic Town (2.5D rooftops + stone streets + river)
@@ -557,8 +531,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
       g.lineStyle(1, 0x3b261e, 0.8);
       g.strokeRect(b.x, b.y, b.w, b.h - 10);
     }
-    g.generateTexture('terrain_city_marne', 256, 256);
-    g.destroy();
+    gen(g, 'terrain_city_marne', 256, 256);
   }
 
   // Jungle (East Africa canopy + winding river)
@@ -579,8 +552,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
       g.fillStyle(0x40916c, 0.75);
       g.fillCircle(tx - 6, ty - 6, tr * 0.55);
     }
-    g.generateTexture('terrain_jungle', 256, 256);
-    g.destroy();
+    gen(g, 'terrain_jungle', 256, 256);
   }
 
   // Desert (Mesopotamia dunes + railway tracks)
@@ -599,8 +571,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     for (let y = 0; y < 256; y += 16) {
       g.fillRect(112, y, 34, 4);
     }
-    g.generateTexture('terrain_desert', 256, 256);
-    g.destroy();
+    gen(g, 'terrain_desert', 256, 256);
   }
 
   // City 2: Foggy London (dark slate blocks + warm yellow streetlamps)
@@ -630,8 +601,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
       g.fillStyle(0xfff3b0, 0.85);
       g.fillCircle(lx, ly, 3);
     }
-    g.generateTexture('terrain_city_london', 256, 256);
-    g.destroy();
+    gen(g, 'terrain_city_london', 256, 256);
   }
 
   // Volcano (Obsidian rock + glowing magma cracks)
@@ -656,8 +626,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.lineTo(150, 56);
     g.lineTo(256, 120);
     g.strokePath();
-    g.generateTexture('terrain_volcano', 256, 256);
-    g.destroy();
+    gen(g, 'terrain_volcano', 256, 256);
   }
 
   // Ruhr Industrial Night Raid (midnight indigo + blast furnace glow)
@@ -675,8 +644,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xffba08, 0.8);
     g.fillCircle(65, 58, 8);
     g.fillCircle(192, 176, 10);
-    g.generateTexture('terrain_ruhr_night', 256, 256);
-    g.destroy();
+    gen(g, 'terrain_ruhr_night', 256, 256);
   }
 
   // 23. City Barrage Balloon (floating obstacle with steel cable shadow)
@@ -690,8 +658,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.strokeEllipse(24, 24, 34, 42);
     g.fillStyle(0x6c757d, 1);
     g.fillTriangle(12, 38, 24, 46, 36, 38);
-    g.generateTexture(TEXTURES.ENEMY_BALLOON, 48, 48);
-    g.destroy();
+    gen(g, TEXTURES.ENEMY_BALLOON, 48, 48);
   }
 
   // 24. Armored Train Car (heavy steel 2.5D railcar)
@@ -707,8 +674,7 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.strokeRoundedRect(8, 4, 32, 52, 4);
     g.fillStyle(0x2b2d30, 1);
     g.fillCircle(24, 28, 9);
-    g.generateTexture(TEXTURES.ENEMY_TRAIN_CAR, 48, 60);
-    g.destroy();
+    gen(g, TEXTURES.ENEMY_TRAIN_CAR, 48, 60);
   }
 
   // Enforce NEAREST filtering on every pixel-art & terrain texture so game world stays razor-sharp

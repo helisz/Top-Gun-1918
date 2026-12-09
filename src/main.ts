@@ -10,6 +10,7 @@ import { MenuScene } from './scenes/MenuScene';
 import { MiniGameScene } from './scenes/MiniGameScene';
 import { PhaseMapScene } from './scenes/PhaseMapScene';
 import { StageSelectScene } from './scenes/StageSelectScene';
+import { Hd2dWorldPostFx } from './visuals/Hd2dPostFx';
 
 devMenu.init();
 
@@ -55,6 +56,7 @@ const config: Phaser.Types.Core.GameConfig = {
     roundPixels: true,
     transparent: false,
   },
+  pipeline: [Hd2dWorldPostFx] as unknown as Phaser.Types.Core.PipelineConfig,
   scene: [
     BootScene,
     MenuScene,

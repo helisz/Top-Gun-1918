@@ -68,6 +68,8 @@ export interface RuntimeTuning {
   showHitboxes: boolean;
   showRigDebug: boolean;
   showPerfHud: boolean;
+  hd2dEnabled: boolean;
+  bgmEnabled: boolean;
 }
 
 export const tuning: RuntimeTuning = {
@@ -79,6 +81,8 @@ export const tuning: RuntimeTuning = {
   showHitboxes: false,
   showRigDebug: false,
   showPerfHud: true,
+  hd2dEnabled: true,
+  bgmEnabled: true,
 };
 
 export interface SafeAreaInsets {

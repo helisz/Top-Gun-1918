@@ -1,14 +1,18 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
+import { GAME_HEIGHT, GAME_WIDTH, tuning } from '../config/constants';
 import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { saveManager } from '../core/SaveManager';
 import { devMenu } from '../debug/DevMenu';
+import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 import { TEXTURES } from '../visuals/TextureFactory';
 
 export class MenuScene extends Phaser.Scene {
   private bgTile!: Phaser.GameObjects.TileSprite;
+  private clouds: Phaser.GameObjects.Image[] = [];
   private heroPlane!: Phaser.GameObjects.Image;
+  private heroProp!: Phaser.GameObjects.Image;
+  private propAngle = 0;
 
   constructor() {
     super('MenuScene');
@@ -16,96 +20,123 @@ export class MenuScene extends Phaser.Scene {
 
   public create(): void {
     setupLogicalCamera(this.cameras.main, true);
+
     this.bgTile = this.add
       .tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, TEXTURES.TERRAIN_TILE)
-      .setTint(0x888374);
+      .setTint(0x9a8f7a);
 
-    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x16120e, 0.54);
+    // Drifting low clouds
+    this.clouds = [];
+    for (let i = 0; i < 4; i++) {
+      const c = this.add
+        .image(Math.random() * GAME_WIDTH, (GAME_HEIGHT / 4) * i, TEXTURES.CLOUD)
+        .setScale(1.6 + Math.random() * 0.7)
+        .setAlpha(0.7);
+      this.clouds.push(c);
+    }
 
-    const title = createCrispText(this, GAME_WIDTH / 2, 185, 'TOP-GUN\n1918', {
-        fontFamily: 'Georgia, serif',
-        fontSize: '64px',
-        fontStyle: 'bold',
-        color: '#f4e4c1',
-        align: 'center',
-        stroke: '#231b12',
-        strokeThickness: 8,
-      })
+    // Warm twilight veil + diagonal HD-2D God Rays
+    const veil = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x16120e, 0.56);
+    const rays = this.add.graphics();
+    rays.fillStyle(0xffd27d, 0.07);
+    rays.fillTriangle(-40, 0, 170, 0, 420, GAME_HEIGHT);
+    rays.fillTriangle(210, 0, 360, 0, GAME_WIDTH + 80, GAME_HEIGHT);
+
+    // Vintage brass emblem frame for Title
+    createBrassPanel(this, GAME_WIDTH / 2, 195, 420, 188, {
+      fill: 0x1d1915,
+      border: 0xd4a359,
+      alpha: 0.9,
+    });
+
+    const title = createCrispText(this, GAME_WIDTH / 2, 182, 'TOP-GUN\n1918', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '58px',
+      fontStyle: 'bold',
+      color: '#f7e7c6',
+      align: 'center',
+      stroke: '#241a10',
+      strokeThickness: 8,
+    })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
 
     title.on('pointerdown', () => devMenu.registerSecretTap());
 
-    createCrispText(this, GAME_WIDTH / 2, 292, '8 大地貌战区  •  5 阶段战役  •  多部件 BOSS', {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        color: '#ffb703',
-      })
-      .setOrigin(0.5);
+    createBrassPill(this, GAME_WIDTH / 2, 274, 340, 28, '1918 HD-2D  •  8 大地貌  •  5 阶段战役', '#ffd166', '12px');
 
+    // Hero Sopwith Camel with shadow & spinning propeller
+    this.add
+      .image(GAME_WIDTH / 2 + 24, 412, TEXTURES.SHADOW_PLANE)
+      .setScale(1.55)
+      .setAlpha(0.4);
     this.heroPlane = this.add
-      .image(GAME_WIDTH / 2, 415, TEXTURES.PLAYER_LEVEL)
-      .setScale(1.85);
+      .image(GAME_WIDTH / 2, 392, TEXTURES.PLAYER_LEVEL)
+      .setScale(1.9);
+    this.heroProp = this.add
+      .image(GAME_WIDTH / 2, 348, TEXTURES.PROPELLER)
+      .setScale(1.9);
 
-    // Primary button: Stage Select (Campaign)
-    const startBtn = this.add
-      .rectangle(GAME_WIDTH / 2, 555, 300, 70, 0xb84a27, 1)
-      .setStrokeStyle(3, 0xffd166)
-      .setInteractive({ useHandCursor: true });
+    // Primary Brass Buttons
+    createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      534,
+      320,
+      68,
+      '战役出击 · 战区选关 ▶',
+      'crimson',
+      () => {
+        audioManager.playSkill();
+        if (tuning.bgmEnabled) audioManager.setBgmMode('menu');
+        this.scene.start('StageSelectScene');
+      },
+      '22px'
+    );
 
-    createCrispText(this, GAME_WIDTH / 2, 555, '战役出击 · 选关', {
-        fontFamily: 'sans-serif',
-        fontSize: '25px',
-        fontStyle: 'bold',
-        color: '#fff8eb',
-      })
-      .setOrigin(0.5);
+    createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      622,
+      320,
+      58,
+      `协约国机库  (★ ${saveManager.get().stars})`,
+      'slate',
+      () => {
+        audioManager.playStarPickup();
+        if (tuning.bgmEnabled) audioManager.setBgmMode('menu');
+        this.scene.start('HangarScene', { returnTo: 'MenuScene' });
+      },
+      '18px'
+    );
 
-    startBtn.on('pointerdown', () => {
-      audioManager.unlock();
-      audioManager.playSkill();
-      this.scene.start('StageSelectScene');
+    // Compact brass control briefing card
+    createBrassPanel(this, GAME_WIDTH / 2, 742, 410, 106, {
+      fill: 0x1a1713,
+      border: 0x7d6b4e,
+      alpha: 0.84,
+      rivets: false,
     });
 
-    // Secondary button: Hangar
-    const hangarBtn = this.add
-      .rectangle(GAME_WIDTH / 2, 646, 300, 58, 0x2f3e4e, 1)
-      .setStrokeStyle(2, 0xf4e4c1)
-      .setInteractive({ useHandCursor: true });
-
-    createCrispText(this, GAME_WIDTH / 2, 646, `协约国机库  (★ ${saveManager.get().stars})`, {
+    createCrispText(
+      this,
+      GAME_WIDTH / 2,
+      742,
+      '• 单指按住任意位置拖拽（自动开火）\n• 松手触发 0.25x 子弹时间 + 快捷航弹/护盾\n• 双指点击 / 空格键：立即释放高爆航弹',
+      {
         fontFamily: 'sans-serif',
-        fontSize: '19px',
-        fontStyle: 'bold',
-        color: '#f4e4c1',
-      })
-      .setOrigin(0.5);
+        fontSize: '13px',
+        color: '#dfd5c0',
+        align: 'center',
+        lineSpacing: 8,
+      }
+    ).setOrigin(0.5);
 
-    hangarBtn.on('pointerdown', () => {
-      audioManager.unlock();
-      audioManager.playStarPickup();
-      this.scene.start('HangarScene', { returnTo: 'MenuScene' });
-    });
-
-    createCrispText(this, 
-        GAME_WIDTH / 2,
-        758,
-        '• 单指按住任意位置拖拽（自动开火）\n• 松手触发 0.25x 子弹时间 + 快捷技能\n• 双指点击 / 空格键：释放高爆航弹',
-        {
-          fontFamily: 'sans-serif',
-          fontSize: '14px',
-          color: '#dfd5c0',
-          align: 'center',
-          lineSpacing: 10,
-        }
-      )
-      .setOrigin(0.5);
-
-    const ver = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT - 44, 'v0.2.0  (连点标题或此处 5 次开启/关闭开发者模式)', {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        color: '#9c927d',
-      })
+    const ver = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT - 38, 'v0.5.0 HD-2D  (连点标题或此处 5 次开启/关闭开发者模式)', {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      color: '#a39780',
+    })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
 
@@ -114,7 +145,8 @@ export class MenuScene extends Phaser.Scene {
     const onResize = (): void => {
       setupLogicalCamera(this.cameras.main, true);
       this.bgTile.setPosition(GAME_WIDTH / 2, GAME_HEIGHT / 2).setSize(GAME_WIDTH, GAME_HEIGHT);
-      ver.setY(Math.round(GAME_HEIGHT - 44));
+      veil.setPosition(GAME_WIDTH / 2, GAME_HEIGHT / 2).setSize(GAME_WIDTH, GAME_HEIGHT);
+      ver.setY(Math.round(GAME_HEIGHT - 38));
     };
     this.game.events.on('game:viewportResized', onResize);
     this.events.once('shutdown', () => {
@@ -123,7 +155,19 @@ export class MenuScene extends Phaser.Scene {
   }
 
   public update(_time: number, delta: number): void {
-    this.bgTile.tilePositionY -= (delta / 1000) * 48;
-    this.heroPlane.y = 415 + Math.sin(performance.now() * 0.003) * 8;
+    const dtSec = delta / 1000;
+    this.bgTile.tilePositionY -= dtSec * 44;
+    for (const c of this.clouds) {
+      c.y += dtSec * 62;
+      if (c.y > GAME_HEIGHT + 90) {
+        c.y = -90;
+        c.x = Math.random() * GAME_WIDTH;
+      }
+    }
+    const bob = Math.sin(performance.now() * 0.003) * 7;
+    this.heroPlane.y = Math.round(392 + bob);
+    this.heroProp.y = Math.round(348 + bob);
+    this.propAngle += delta * 0.05;
+    this.heroProp.setScale(0.7 + Math.abs(Math.sin(this.propAngle)) * 1.2, 1.9);
   }
 }
