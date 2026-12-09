@@ -64,6 +64,8 @@ export class Boss {
   public laserBeams: BossLaserBeam[] = [];
 
   private phaseAge = 0;
+  private swayPhase = 0;
+  private bobPhase = 0;
   private bulletSpeedMult = 1.0;
   private damageZones: HullDamageZone[] = [];
   private hullFireTimer = 1.2;
@@ -135,6 +137,8 @@ export class Boss {
     this.x = GAME_WIDTH / 2;
     this.y = -180;
     this.phaseAge = 0;
+    this.swayPhase = 0;
+    this.bobPhase = 0;
     this.bulletSpeedMult = bulletSpeedMult;
 
     this.hullExposed = false;
@@ -311,16 +315,21 @@ export class Boss {
 
     // Descend to boss arena position, then sway with heavy dreadnought inertia
     const targetY = this.hullExposed ? 200 : 215;
-    if (this.y < targetY) {
+    if (this.y < targetY - 1 && this.swayPhase === 0) {
       this.y = Math.min(targetY, this.y + 105 * dtSec);
     } else if (this.hullExposed && (this.laserState === 'CHARGING' || this.laserState === 'FIRING')) {
-      // Hold steady while charging/firing vertical laser so player can read & dodge the corridor
+      // Hold steady while charging/firing vertical laser (do not advance swayPhase so Boss resumes smoothly without teleporting)
       this.y = Phaser.Math.Linear(this.y, targetY, Math.min(1, dtSec * 4));
     } else {
       const swayFreq = enraged ? 0.85 : 0.62;
       const swayAmp = this.hullExposed ? 64 : 44;
-      this.x = GAME_WIDTH / 2 + Math.sin(this.phaseAge * swayFreq) * swayAmp;
-      this.y = targetY + Math.sin(this.phaseAge * 1.15) * 14;
+      this.swayPhase += dtSec * swayFreq;
+      this.bobPhase += dtSec * 1.15;
+      const desiredX = GAME_WIDTH / 2 + Math.sin(this.swayPhase) * swayAmp;
+      const desiredY = targetY + Math.sin(this.bobPhase) * 14;
+      const blend = Math.min(1, dtSec * 5.5);
+      this.x = Phaser.Math.Linear(this.x, desiredX, blend);
+      this.y = Phaser.Math.Linear(this.y, desiredY, blend);
     }
     this.hull.setPosition(this.x, this.y);
 
