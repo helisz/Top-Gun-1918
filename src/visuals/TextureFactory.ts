@@ -12,6 +12,16 @@ export const TEXTURES = {
   ENEMY_ALBATROS: 'enemy_albatros',
   ENEMY_FLAK_BASE: 'enemy_flak_base',
   ENEMY_FLAK_TURRET: 'enemy_flak_turret',
+  ENEMY_DESTROYER: 'enemy_destroyer',
+  ENEMY_UBOOT: 'enemy_uboot',
+  ENEMY_UBOOT_SUB: 'enemy_uboot_sub',
+  ENEMY_SUPPLY: 'enemy_supply',
+  BOSS_HULL: 'boss_hull',
+  BOSS_PART: 'boss_part',
+  BOSS_PART_WRECK: 'boss_part_wreck',
+  RESCUE_PILOT: 'rescue_pilot',
+  POWERUP_OVERDRIVE: 'powerup_overdrive',
+  POWERUP_REPAIR: 'powerup_repair',
   BULLET_PLAYER: 'bullet_player',
   BULLET_ENEMY: 'bullet_enemy',
   BULLET_SNIPER: 'bullet_sniper',
@@ -21,7 +31,7 @@ export const TEXTURES = {
   PARTICLE_GLOW: 'particle_glow',
   CRATER: 'crater',
   CLOUD: 'cloud',
-  TERRAIN_TILE: 'terrain_tile',
+  TERRAIN_TILE: 'terrain_wetland',
 } as const;
 
 /**
@@ -345,4 +355,326 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.generateTexture(TEXTURES.TERRAIN_TILE, 256, 256);
     g.destroy();
   }
+
+  // 16. Naval Destroyer (medium armor, 2.5D hull)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x90e0ef, 0.28);
+    g.fillEllipse(24, 52, 22, 34);
+    g.fillStyle(0x3a4652, 1);
+    g.fillPoints([
+      { x: 24, y: 6 },
+      { x: 35, y: 24 },
+      { x: 34, y: 60 },
+      { x: 14, y: 60 },
+      { x: 13, y: 24 },
+    ], true);
+    g.fillStyle(0x5c6b78, 1);
+    g.fillRect(17, 22, 14, 24);
+    g.fillStyle(0x232a30, 1);
+    g.fillCircle(24, 30, 5);
+    g.generateTexture(TEXTURES.ENEMY_DESTROYER, 48, 72);
+    g.destroy();
+  }
+
+  // 17. U-Boot (Surfaced & Submerged silhouette)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0xcaf0f8, 0.3);
+    g.fillEllipse(20, 36, 20, 56);
+    g.fillStyle(0x2d3a40, 1);
+    g.fillRoundedRect(13, 8, 14, 54, 7);
+    g.fillStyle(0x4f6069, 1);
+    g.fillRoundedRect(16, 24, 8, 18, 3);
+    g.fillStyle(0xe8b931, 1);
+    g.fillCircle(20, 32, 2.5);
+    g.generateTexture(TEXTURES.ENEMY_UBOOT, 40, 72);
+    g.destroy();
+  }
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x0b1f2e, 0.45);
+    g.fillRoundedRect(13, 8, 14, 54, 7);
+    g.fillStyle(0x90e0ef, 0.55);
+    g.fillCircle(20, 32, 3);
+    g.generateTexture(TEXTURES.ENEMY_UBOOT_SUB, 40, 72);
+    g.destroy();
+  }
+
+  // 18. Bonus Supply Transport Plane (golden-cream cargo plane)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0xd9a05b, 1);
+    g.fillRect(6, 20, 52, 14);
+    g.fillStyle(0xf4d58d, 1);
+    g.fillRoundedRect(24, 6, 16, 48, 5);
+    g.lineStyle(2, 0x5c3d1e, 1);
+    g.strokeRect(6, 20, 52, 14);
+    g.fillStyle(0xffb703, 1);
+    g.fillCircle(32, 27, 6);
+    g.generateTexture(TEXTURES.ENEMY_SUPPLY, 64, 60);
+    g.destroy();
+  }
+
+  // 19. Multi-Part Boss Hull + Destructible Turret/Engine Part + Wreck
+  {
+    const g = scene.add.graphics();
+    // Wingspan
+    g.fillStyle(0x4a3b38, 1);
+    g.fillRoundedRect(10, 36, 260, 48, 8);
+    g.lineStyle(2, 0x1f1918, 1);
+    g.strokeRoundedRect(10, 36, 260, 48, 8);
+    // Central fuselage
+    g.fillStyle(0x5c4a46, 1);
+    g.fillRoundedRect(114, 8, 52, 114, 14);
+    g.lineStyle(2, 0x1f1918, 1);
+    g.strokeRoundedRect(114, 8, 52, 114, 14);
+    // Iron cross insignia
+    g.fillStyle(0xf2efe9, 1);
+    g.fillRect(131, 46, 18, 18);
+    g.fillStyle(0x1b1b1b, 1);
+    g.fillRect(137, 46, 6, 18);
+    g.fillRect(131, 52, 18, 6);
+    g.generateTexture(TEXTURES.BOSS_HULL, 280, 132);
+    g.destroy();
+  }
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x8d4a3a, 1);
+    g.fillRoundedRect(4, 4, 36, 36, 6);
+    g.lineStyle(2, 0xffd166, 0.9);
+    g.strokeRoundedRect(4, 4, 36, 36, 6);
+    g.fillStyle(0x2b2826, 1);
+    g.fillCircle(22, 22, 10);
+    g.fillStyle(0xff595e, 1);
+    g.fillCircle(22, 22, 4);
+    g.generateTexture(TEXTURES.BOSS_PART, 44, 44);
+    g.destroy();
+  }
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x1f1d1c, 0.9);
+    g.fillRoundedRect(4, 4, 36, 36, 6);
+    g.lineStyle(2, 0x4a4442, 1);
+    g.strokeRoundedRect(4, 4, 36, 36, 6);
+    g.fillStyle(0x0d0c0c, 1);
+    g.fillCircle(22, 22, 11);
+    g.generateTexture(TEXTURES.BOSS_PART_WRECK, 44, 44);
+    g.destroy();
+  }
+
+  // 20. Allied Rescue Pilot (white parachute + waving pilot + flare)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0xf8f9fa, 1);
+    g.fillEllipse(18, 12, 28, 16);
+    g.lineStyle(1, 0xadb5bd, 1);
+    g.lineBetween(7, 16, 18, 28);
+    g.lineBetween(29, 16, 18, 28);
+    g.fillStyle(0x52b788, 1);
+    g.fillCircle(18, 29, 5);
+    g.fillStyle(0xffd166, 1);
+    g.fillCircle(18, 29, 2);
+    g.generateTexture(TEXTURES.RESCUE_PILOT, 36, 38);
+    g.destroy();
+  }
+
+  // 21. In-Run Power-Ups (Overdrive & Repair)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0xff9f1c, 1);
+    g.fillRoundedRect(2, 2, 28, 28, 6);
+    g.lineStyle(2, 0xffffff, 1);
+    g.strokeRoundedRect(2, 2, 28, 28, 6);
+    g.fillStyle(0xffffff, 1);
+    g.fillTriangle(16, 6, 9, 17, 16, 17);
+    g.fillTriangle(16, 26, 23, 15, 16, 15);
+    g.generateTexture(TEXTURES.POWERUP_OVERDRIVE, 32, 32);
+    g.destroy();
+  }
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x2a9d8f, 1);
+    g.fillRoundedRect(2, 2, 28, 28, 6);
+    g.lineStyle(2, 0xffffff, 1);
+    g.strokeRoundedRect(2, 2, 28, 28, 6);
+    g.fillStyle(0xffffff, 1);
+    g.fillRect(13, 7, 6, 18);
+    g.fillRect(7, 13, 18, 6);
+    g.generateTexture(TEXTURES.POWERUP_REPAIR, 32, 32);
+    g.destroy();
+  }
+
+  // 22. Remaining 7 Biome Terrain Tiles (256x256 seamless-ish patterns)
+  // Ocean (Strait of Dover)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x16324f, 1);
+    g.fillRect(0, 0, 256, 256);
+    g.lineStyle(2, 0x2a567a, 0.7);
+    for (let y = 16; y < 256; y += 32) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(64, y + 6);
+      g.lineTo(128, y - 4);
+      g.lineTo(192, y + 6);
+      g.lineTo(256, y);
+      g.strokePath();
+    }
+    g.fillStyle(0x8ecae6, 0.22);
+    g.fillRect(40, 50, 26, 3);
+    g.fillRect(170, 140, 32, 3);
+    g.fillRect(95, 210, 22, 3);
+    g.generateTexture('terrain_ocean', 256, 256);
+    g.destroy();
+  }
+
+  // City 1: Marne Historic Town (2.5D rooftops + stone streets + river)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x524c44, 1);
+    g.fillRect(0, 0, 256, 256);
+    // Cobblestone road
+    g.fillStyle(0x6b6459, 1);
+    g.fillRect(108, 0, 40, 256);
+    g.fillRect(0, 114, 256, 28);
+    // 2.5D Terracotta rooftops with south-facing wall & drop shadow
+    const blocks = [
+      { x: 16, y: 18, w: 74, h: 72 },
+      { x: 166, y: 20, w: 72, h: 70 },
+      { x: 18, y: 160, w: 72, h: 76 },
+      { x: 164, y: 162, w: 74, h: 72 },
+    ];
+    for (const b of blocks) {
+      g.fillStyle(0x1f1b18, 0.38);
+      g.fillRect(b.x + 8, b.y + 10, b.w, b.h);
+      g.fillStyle(0x4d3a31, 1);
+      g.fillRect(b.x, b.y + 10, b.w, b.h - 4);
+      g.fillStyle(0x8f4c38, 1);
+      g.fillRect(b.x, b.y, b.w, b.h - 10);
+      g.lineStyle(1, 0x3b261e, 0.8);
+      g.strokeRect(b.x, b.y, b.w, b.h - 10);
+    }
+    g.generateTexture('terrain_city_marne', 256, 256);
+    g.destroy();
+  }
+
+  // Jungle (East Africa canopy + winding river)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x1d3b26, 1);
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle(0x285943, 0.8);
+    g.fillRect(96, 0, 56, 256);
+    const trees = [
+      [34, 40, 34], [76, 86, 28], [210, 56, 36], [190, 150, 32], [44, 190, 36], [220, 220, 28],
+    ];
+    for (const [tx, ty, tr] of trees) {
+      g.fillStyle(0x0e2115, 0.55);
+      g.fillCircle(tx + 8, ty + 10, tr);
+      g.fillStyle(0x2d6a4f, 1);
+      g.fillCircle(tx, ty, tr);
+      g.fillStyle(0x40916c, 0.75);
+      g.fillCircle(tx - 6, ty - 6, tr * 0.55);
+    }
+    g.generateTexture('terrain_jungle', 256, 256);
+    g.destroy();
+  }
+
+  // Desert (Mesopotamia dunes + railway tracks)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x8c6d46, 1);
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle(0x785b38, 0.85);
+    g.fillEllipse(60, 70, 140, 50);
+    g.fillEllipse(200, 190, 150, 55);
+    // Railway track
+    g.fillStyle(0x3a2e22, 1);
+    g.fillRect(118, 0, 4, 256);
+    g.fillRect(136, 0, 4, 256);
+    g.fillStyle(0x4f3f2f, 1);
+    for (let y = 0; y < 256; y += 16) {
+      g.fillRect(112, y, 34, 4);
+    }
+    g.generateTexture('terrain_desert', 256, 256);
+    g.destroy();
+  }
+
+  // City 2: Foggy London (dark slate blocks + warm yellow streetlamps)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x232a32, 1);
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle(0x2f3742, 1);
+    g.fillRect(110, 0, 36, 256);
+    g.fillRect(0, 118, 256, 26);
+    const bldgs = [
+      [14, 16, 80, 82], [162, 18, 80, 78], [16, 162, 78, 76], [162, 160, 80, 78],
+    ];
+    for (const [bx, by, bw, bh] of bldgs) {
+      g.fillStyle(0x11151a, 0.5);
+      g.fillRect(bx + 7, by + 9, bw, bh);
+      g.fillStyle(0x37414f, 1);
+      g.fillRect(bx, by, bw, bh - 8);
+      g.lineStyle(1, 0x1a2028, 1);
+      g.strokeRect(bx, by, bw, bh - 8);
+    }
+    // Warm streetlamp pools
+    const lamps = [[104, 108], [152, 108], [104, 152], [152, 152]];
+    for (const [lx, ly] of lamps) {
+      g.fillStyle(0xffd166, 0.22);
+      g.fillCircle(lx, ly, 14);
+      g.fillStyle(0xfff3b0, 0.85);
+      g.fillCircle(lx, ly, 3);
+    }
+    g.generateTexture('terrain_city_london', 256, 256);
+    g.destroy();
+  }
+
+  // Volcano (Obsidian rock + glowing magma cracks)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x261e1c, 1);
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle(0x362a27, 1);
+    g.fillEllipse(80, 90, 110, 70);
+    g.fillEllipse(190, 200, 120, 80);
+    g.lineStyle(5, 0xd9480f, 0.85);
+    g.beginPath();
+    g.moveTo(0, 64);
+    g.lineTo(80, 96);
+    g.lineTo(150, 56);
+    g.lineTo(256, 120);
+    g.strokePath();
+    g.lineStyle(2, 0xffd166, 0.9);
+    g.beginPath();
+    g.moveTo(0, 64);
+    g.lineTo(80, 96);
+    g.lineTo(150, 56);
+    g.lineTo(256, 120);
+    g.strokePath();
+    g.generateTexture('terrain_volcano', 256, 256);
+    g.destroy();
+  }
+
+  // Ruhr Industrial Night Raid (midnight indigo + blast furnace glow)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x131624, 1);
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle(0x1f2438, 1);
+    g.fillRect(20, 24, 90, 70);
+    g.fillRect(150, 130, 86, 94);
+    // Furnace orange glow vents
+    g.fillStyle(0xe85d04, 0.45);
+    g.fillCircle(65, 58, 22);
+    g.fillCircle(192, 176, 26);
+    g.fillStyle(0xffba08, 0.8);
+    g.fillCircle(65, 58, 8);
+    g.fillCircle(192, 176, 10);
+    g.generateTexture('terrain_ruhr_night', 256, 256);
+    g.destroy();
+  }
 }
+

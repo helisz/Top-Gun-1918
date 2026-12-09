@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT } from '../config/constants';
 import { Bullet } from '../entities/Bullet';
 import { Enemy, EnemyArchetype } from '../entities/Enemy';
+import { PowerUpKind, PowerUpPickup } from '../entities/PowerUpPickup';
+import { RescuePickup } from '../entities/RescuePickup';
 import { StarPickup } from '../entities/StarPickup';
 import { TEXTURES } from '../visuals/TextureFactory';
 
@@ -39,6 +41,8 @@ export class PoolManager {
   public readonly enemyBullets: Bullet[] = [];
   public readonly enemies: Enemy[] = [];
   public readonly stars: StarPickup[] = [];
+  public readonly rescues: RescuePickup[] = [];
+  public readonly powerUps: PowerUpPickup[] = [];
   private readonly vfxPool: PooledVfx[] = [];
   private readonly craters: PooledCrater[] = [];
 
@@ -54,6 +58,12 @@ export class PoolManager {
     }
     for (let i = 0; i < 90; i++) {
       this.stars.push(new StarPickup(scene));
+    }
+    for (let i = 0; i < 6; i++) {
+      this.rescues.push(new RescuePickup(scene));
+    }
+    for (let i = 0; i < 6; i++) {
+      this.powerUps.push(new PowerUpPickup(scene));
     }
     for (let i = 0; i < 160; i++) {
       const sprite = scene.add
@@ -119,16 +129,37 @@ export class PoolManager {
     archetype: EnemyArchetype,
     x: number,
     y: number,
-    formationId = 0
+    formationId = 0,
+    hpMult = 1.0,
+    bulletSpeedMult = 1.0
   ): Enemy | null {
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (!e.active) {
-        e.spawn(archetype, x, y, formationId);
+        e.spawn(archetype, x, y, formationId, hpMult, bulletSpeedMult);
         return e;
       }
     }
     return null;
+  }
+
+  public spawnRescue(x: number, y: number): boolean {
+    for (let i = 0; i < this.rescues.length; i++) {
+      if (!this.rescues[i].active) {
+        this.rescues[i].spawn(x, y);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public spawnPowerUp(x: number, y: number, kind: PowerUpKind): void {
+    for (let i = 0; i < this.powerUps.length; i++) {
+      if (!this.powerUps[i].active) {
+        this.powerUps[i].spawn(x, y, kind);
+        return;
+      }
+    }
   }
 
   public spawnStar(x: number, y: number, value = 1): void {
@@ -299,6 +330,8 @@ export class PoolManager {
     for (const b of this.enemyBullets) b.deactivate();
     for (const e of this.enemies) e.deactivate();
     for (const s of this.stars) s.deactivate();
+    for (const r of this.rescues) r.deactivate();
+    for (const p of this.powerUps) p.deactivate();
     for (const p of this.vfxPool) {
       p.active = false;
       p.sprite.setVisible(false);

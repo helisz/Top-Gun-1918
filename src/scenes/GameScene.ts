@@ -3,7 +3,12 @@ import { DEPTH, GAME_HEIGHT, GAME_WIDTH, tuning } from '../config/constants';
 import { audioManager } from '../core/AudioManager';
 import { InputController } from '../core/InputController';
 import { PoolManager } from '../core/PoolManager';
-import { devMenu } from '../debug/DevMenu';
+import { activeRun } from '../core/RunState';
+import { saveManager } from '../core/SaveManager';
+import { DIFFICULTY_MULT, getStageDef, StageDef } from '../data/stages';
+import { PLANE_DEFS } from '../data/upgrades';
+import { devMenu, MiniGameKind } from '../debug/DevMenu';
+import { Boss } from '../entities/Boss';
 import { EnemyArchetype } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { TEXTURES } from '../visuals/TextureFactory';
@@ -14,24 +19,31 @@ export class GameScene extends Phaser.Scene {
 
   private terrain!: Phaser.GameObjects.TileSprite;
   private clouds: Phaser.GameObjects.Image[] = [];
+  private searchlightGfx!: Phaser.GameObjects.Graphics;
 
   private inputCtrl!: InputController;
   private pools!: PoolManager;
   private player!: Player;
+  private boss!: Boss;
 
   private telegraphGfx!: Phaser.GameObjects.Graphics;
   private debugGfx!: Phaser.GameObjects.Graphics;
   private debugLabels: Phaser.GameObjects.Text[] = [];
 
-  private stars = 0;
+  private stageDef!: StageDef;
   private combo = 0;
   private paused = false;
+  private merchantActive = false;
+  private phaseTransitioning = false;
   private hitstopTimer = 0;
 
+  private phaseTimer = 20;
   private waveTimer = 1.0;
   private waveIndex = 0;
+  private rescueSpawnedInPhase = false;
   private nextFormationId = 1;
   private formationRemaining = new Map<number, number>();
+  private sceneAge = 0;
 
   private readonly terrainScrollSpeed = 62;
   private visibilityHandler!: () => void;
@@ -41,14 +53,21 @@ export class GameScene extends Phaser.Scene {
   }
 
   public create(): void {
-    // 1. Dual-Camera Isolation Skeleton (Phase 5 HD-2D Tilt-Shift will attach to worldCam only)
+    this.stageDef = getStageDef(activeRun.stageId);
+    this.paused = false;
+    this.merchantActive = false;
+    this.phaseTransitioning = false;
+    this.hitstopTimer = 0;
+    this.sceneAge = 0;
+
+    // 1. Dual-Camera Isolation Skeleton (WorldCamera vs ActionCamera)
     this.worldCam = this.cameras.main;
-    this.worldCam.setBackgroundColor('#2b2b20');
+    this.worldCam.setBackgroundColor(this.stageDef.bgTint);
     this.actionCam = this.cameras.add(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-    // 2. World Layer objects (Terrain + Low Clouds)
+    // 2. Biome Terrain & Low Parallax Clouds
     this.terrain = this.add
-      .tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, TEXTURES.TERRAIN_TILE)
+      .tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, this.stageDef.terrainKey)
       .setDepth(DEPTH.GROUND_TERRAIN);
     this.actionCam.ignore(this.terrain);
 
@@ -62,11 +81,19 @@ export class GameScene extends Phaser.Scene {
       this.actionCam.ignore(c);
     }
 
-    // 3. Pre-allocated Zero-GC Object Pools & Player
+    this.searchlightGfx = this.add.graphics().setDepth(DEPTH.LIGHT_RAYS);
+    this.actionCam.ignore(this.searchlightGfx);
+
+    // 3. Pre-allocated Zero-GC Object Pools, Player & Multi-Part Boss
     this.pools = new PoolManager(this);
     this.player = new Player(this);
+    this.boss = new Boss(this);
 
-    // Assign camera isolation once at creation (zero runtime cost)
+    const save = saveManager.get();
+    const planeDef = PLANE_DEFS.find((p) => p.id === save.selectedPlane) ?? PLANE_DEFS[0];
+    this.player.applyLoadout(save.upgrades, planeDef);
+
+    // Assign camera isolation once at creation (zero runtime overhead)
     this.worldCam.ignore(this.player.rig.body);
     if (this.player.rig.propeller) this.worldCam.ignore(this.player.rig.propeller);
     this.worldCam.ignore(this.player.shieldRing);
@@ -75,15 +102,18 @@ export class GameScene extends Phaser.Scene {
     for (const b of this.pools.playerBullets) this.worldCam.ignore(b.sprite);
     for (const b of this.pools.enemyBullets) this.worldCam.ignore(b.sprite);
     for (const s of this.pools.stars) this.worldCam.ignore(s.sprite);
+    for (const r of this.pools.rescues) this.worldCam.ignore(r.sprite);
+    for (const p of this.pools.powerUps) this.worldCam.ignore(p.sprite);
     for (const e of this.pools.enemies) {
       this.worldCam.ignore(e.rig.body);
       if (e.rig.turret) this.worldCam.ignore(e.rig.turret);
       if (e.rig.shadow) this.actionCam.ignore(e.rig.shadow);
     }
+    this.worldCam.ignore(this.boss.getActionSprites());
     this.worldCam.ignore(this.pools.getVfxSprites());
     this.actionCam.ignore(this.pools.getCraterSprites());
 
-    // 4. Graphics layers for enemy telegraphs & DevMenu hitbox/rig overlays
+    // 4. Graphics layers for telegraphs, hoist rings, & DevMenu overlays
     this.telegraphGfx = this.add.graphics().setDepth(DEPTH.TELEGRAPHS);
     this.worldCam.ignore(this.telegraphGfx);
 
@@ -110,24 +140,33 @@ export class GameScene extends Phaser.Scene {
     this.inputCtrl = new InputController(this, {
       onTwoFingerSkill: () => this.triggerMegaBomb(),
       onSlowMoChange: (isSlowMo) => {
-        if (!this.paused && this.player.alive) {
+        if (!this.paused && !this.merchantActive && this.player.alive) {
           this.game.events.emit('hud:slowmo', isSlowMo);
         }
       },
     });
 
-    // 6. Bind HUD & DevMenu actions
+    // 6. Bind HUD & DevMenu events
     this.game.events.on('game:useBomb', this.triggerMegaBomb, this);
     this.game.events.on('game:useShield', this.triggerShield, this);
     this.game.events.on('game:togglePause', this.togglePause, this);
-    this.game.events.on('game:retry', this.restartSortie, this);
-    this.game.events.on('game:quitToMenu', this.quitToMenu, this);
+    this.game.events.on('game:retryPhase', this.retryCurrentPhaseNoPenalty, this);
+    this.game.events.on('game:advanceWithPenalty', this.advanceWithPenalty, this);
+    this.game.events.on('game:merchantBuy', this.handleMerchantBuy, this);
+    this.game.events.on('game:merchantDone', this.handleMerchantDone, this);
+    this.game.events.on('game:quitToSelect', this.quitToSelect, this);
+    this.game.events.on('game:quitToHangar', this.quitToHangar, this);
 
     devMenu.bindActions({
       clearScreen: () => this.pools.clearAllHostiles(),
       spawnEnemy: (type) => this.spawnSingleTestEnemy(type),
+      spawnRescue: () => {
+        this.pools.spawnRescue(100 + Math.random() * (GAME_WIDTH - 200), -30);
+      },
+      jumpToPhase: (p) => this.devJumpToPhase(p),
+      launchMiniGame: (kind) => this.devLaunchMiniGame(kind),
       addStars: (amt) => {
-        this.stars += amt;
+        activeRun.starsCollected += amt;
         this.emitHud();
       },
       fullHeal: () => {
@@ -136,16 +175,15 @@ export class GameScene extends Phaser.Scene {
       },
     });
 
-    // 7. Auto-pause when switching tabs / locking phone screen
     this.visibilityHandler = () => {
-      if (document.hidden && !this.paused && this.player.alive) {
+      if (document.hidden && !this.paused && !this.merchantActive && this.player.alive) {
         this.setPaused(true);
       }
     };
     document.addEventListener('visibilitychange', this.visibilityHandler);
     window.addEventListener('blur', this.visibilityHandler);
 
-    this.restartSortie();
+    this.startCurrentPhase();
 
     this.events.once('shutdown', () => {
       this.inputCtrl.destroy();
@@ -155,34 +193,203 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off('game:useBomb', this.triggerMegaBomb, this);
       this.game.events.off('game:useShield', this.triggerShield, this);
       this.game.events.off('game:togglePause', this.togglePause, this);
-      this.game.events.off('game:retry', this.restartSortie, this);
-      this.game.events.off('game:quitToMenu', this.quitToMenu, this);
+      this.game.events.off('game:retryPhase', this.retryCurrentPhaseNoPenalty, this);
+      this.game.events.off('game:advanceWithPenalty', this.advanceWithPenalty, this);
+      this.game.events.off('game:merchantBuy', this.handleMerchantBuy, this);
+      this.game.events.off('game:merchantDone', this.handleMerchantDone, this);
+      this.game.events.off('game:quitToSelect', this.quitToSelect, this);
+      this.game.events.off('game:quitToHangar', this.quitToHangar, this);
     });
   }
 
-  private restartSortie(): void {
+  private startCurrentPhase(): void {
     this.pools.clearAll();
-    this.player.reset();
+    this.boss.deactivate();
+    this.player.reset(activeRun.carryHpRatio);
     this.inputCtrl.resetTouch();
-    this.stars = 0;
-    this.combo = 0;
-    this.waveTimer = 0.8;
+
+    if (activeRun.openingShield) {
+      activeRun.openingShield = false;
+      this.player.activateShield(true);
+    }
+    if (activeRun.openingOverdrive) {
+      activeRun.openingOverdrive = false;
+      this.player.grantOverdrive(8.0);
+    }
+
+    const phaseCfg = this.stageDef.phases[activeRun.currentPhase - 1] ?? this.stageDef.phases[0];
+    this.phaseTimer = phaseCfg.durationSec;
+    this.waveTimer = 0.75;
     this.waveIndex = 0;
+    this.rescueSpawnedInPhase = false;
     this.formationRemaining.clear();
-    this.hitstopTimer = 0;
-    this.setPaused(false);
+    this.phaseTransitioning = false;
+    this.merchantActive = false;
+
+    this.game.events.emit('hud:banner', `PHASE ${phaseCfg.phase} · ${phaseCfg.title}`);
+
+    if (phaseCfg.kind === 'merchant') {
+      this.merchantActive = true;
+      this.time.delayedCall(400, () => {
+        this.game.events.emit('hud:merchant', {
+          totalStars: saveManager.get().stars + activeRun.starsCollected,
+        });
+      });
+    } else if (phaseCfg.kind === 'boss') {
+      const diff = DIFFICULTY_MULT[activeRun.difficulty];
+      const stageScale = 1 + (this.stageDef.id - 1) * 0.22;
+      this.boss.spawn(this.stageDef.bossName, diff.hpMult * stageScale, diff.bulletSpeedMult);
+    }
+
     this.emitHud();
   }
 
-  private quitToMenu(): void {
+  private retryCurrentPhaseNoPenalty(): void {
+    // Penalty-free retry: restore full HP for this phase and restart cleanly
+    activeRun.carryHpRatio = 1.0;
+    this.startCurrentPhase();
+  }
+
+  private advanceWithPenalty(): void {
+    if (activeRun.currentPhase >= 5) {
+      this.retryCurrentPhaseNoPenalty();
+      return;
+    }
+    // Penalty: -30% collected stars, 70% HP next phase, forfeits Untouched & 100% Kill medals
+    activeRun.starsCollected = Math.floor(activeRun.starsCollected * 0.7);
+    activeRun.carryHpRatio = 0.7;
+    activeRun.usedPenaltyAdvance = true;
+    activeRun.tookDamage = true;
+
+    const from = activeRun.currentPhase;
+    const to = Math.min(5, from + 1);
+    audioManager.setSlowMoFilter(false);
+    this.scene.stop('HudScene');
+    this.scene.start('PhaseMapScene', { fromPhase: from, toPhase: to, penaltyApplied: true });
+  }
+
+  private handleMerchantBuy(payload: { id: string; cost: number }): void {
+    const totalAvail = saveManager.get().stars + activeRun.starsCollected;
+    if (totalAvail < payload.cost) {
+      audioManager.playPlayerHurt();
+      return;
+    }
+    // Spend from run stars first, then bank
+    if (activeRun.starsCollected >= payload.cost) {
+      activeRun.starsCollected -= payload.cost;
+    } else {
+      const rem = payload.cost - activeRun.starsCollected;
+      activeRun.starsCollected = 0;
+      saveManager.spendStars(rem);
+    }
+
+    audioManager.playSkill();
+    if (payload.id === 'repair') {
+      activeRun.carryHpRatio = 1.0;
+      this.player.hp = this.player.maxHp;
+    } else if (payload.id === 'shield') {
+      this.player.shieldCharges++;
+      activeRun.openingShield = true;
+    } else if (payload.id === 'bomb') {
+      this.player.bombs++;
+    } else if (payload.id === 'overdrive') {
+      activeRun.openingOverdrive = true;
+    }
+
+    this.emitHud();
+    this.game.events.emit('hud:merchant', {
+      totalStars: saveManager.get().stars + activeRun.starsCollected,
+    });
+  }
+
+  private handleMerchantDone(): void {
+    this.merchantActive = false;
+    this.transitionToNextPhase();
+  }
+
+  private transitionToNextPhase(): void {
+    if (this.phaseTransitioning) return;
+    this.phaseTransitioning = true;
+    activeRun.carryHpRatio = Phaser.Math.Clamp(this.player.hp / this.player.maxHp, 0.25, 1.0);
+
+    const from = activeRun.currentPhase;
+    const to = from + 1;
+    audioManager.setSlowMoFilter(false);
+    this.scene.stop('HudScene');
+    this.scene.start('PhaseMapScene', { fromPhase: from, toPhase: to });
+  }
+
+  private completeStageVictory(): void {
+    if (this.phaseTransitioning) return;
+    this.phaseTransitioning = true;
+    audioManager.setSlowMoFilter(false);
+
+    // If landing mini-game is scheduled after Phase 5, run it first then come back to settle
+    const diff = DIFFICULTY_MULT[activeRun.difficulty];
+    const finalStars = Math.round(activeRun.starsCollected * diff.starMult * activeRun.bonusStarMult);
+    saveManager.addStars(finalStars);
+
+    const killRatio = activeRun.enemiesSpawned > 0 ? activeRun.enemiesKilled / activeRun.enemiesSpawned : 1;
+    const rescuedAll = activeRun.rescuesSpawned === 0 || activeRun.rescuesSaved >= activeRun.rescuesSpawned;
+    const medals: [boolean, boolean, boolean, boolean] = [
+      killRatio >= 0.7,
+      !activeRun.usedPenaltyAdvance && killRatio >= 0.98,
+      rescuedAll,
+      !activeRun.usedPenaltyAdvance && !activeRun.tookDamage,
+    ];
+    saveManager.recordMedals(activeRun.stageId, activeRun.difficulty, medals);
+
+    if (activeRun.scheduledMiniGames.after_5) {
+      const kind = activeRun.scheduledMiniGames.after_5;
+      delete activeRun.scheduledMiniGames.after_5;
+      this.scene.stop('HudScene');
+      this.scene.start('MiniGameScene', { kind, nextScene: 'StageSelectScene' });
+      return;
+    }
+
+    this.game.events.emit('hud:victory', {
+      stageName: `STAGE ${this.stageDef.id} · ${this.stageDef.name}`,
+      starsEarned: finalStars,
+      medals,
+    });
+  }
+
+  private devJumpToPhase(phase: number): void {
+    activeRun.currentPhase = Phaser.Math.Clamp(phase, 1, 5);
+    this.startCurrentPhase();
+  }
+
+  private devLaunchMiniGame(kind: MiniGameKind): void {
+    audioManager.setSlowMoFilter(false);
+    this.scene.stop('HudScene');
+    this.scene.start('MiniGameScene', { kind, nextScene: 'GameScene' });
+  }
+
+  private quitToSelect(): void {
+    this.bankPartialStarsOnExit();
     this.setPaused(false);
     audioManager.setSlowMoFilter(false);
     this.scene.stop('HudScene');
-    this.scene.start('MenuScene');
+    this.scene.start('StageSelectScene');
+  }
+
+  private quitToHangar(): void {
+    this.bankPartialStarsOnExit();
+    this.setPaused(false);
+    audioManager.setSlowMoFilter(false);
+    this.scene.stop('HudScene');
+    this.scene.start('HangarScene');
+  }
+
+  private bankPartialStarsOnExit(): void {
+    if (!this.player.alive && activeRun.starsCollected > 0) {
+      saveManager.addStars(Math.floor(activeRun.starsCollected * 0.5));
+      activeRun.starsCollected = 0;
+    }
   }
 
   private togglePause(): void {
-    if (!this.player.alive) return;
+    if (!this.player.alive || this.merchantActive) return;
     this.setPaused(!this.paused);
   }
 
@@ -194,21 +401,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   private triggerShield(): void {
-    if (this.paused || !this.player.alive) return;
+    if (this.paused || this.merchantActive || !this.player.alive) return;
     if (this.player.activateShield()) {
       this.emitHud();
     }
   }
 
   private triggerMegaBomb(): void {
-    if (this.paused || !this.player.alive) return;
+    if (this.paused || this.merchantActive || !this.player.alive) return;
     if (!this.player.consumeBomb()) return;
 
     this.actionCam.shake(260, 0.016);
     this.worldCam.shake(260, 0.016);
     this.hitstopTimer = 0.045;
 
-    // Clear all enemy bullets + deal massive damage to all active enemies
     for (const b of this.pools.enemyBullets) {
       if (b.active) {
         this.pools.spawnSpark(b.x, b.y, false);
@@ -217,69 +423,113 @@ export class GameScene extends Phaser.Scene {
     }
     for (const e of this.pools.enemies) {
       if (!e.active) continue;
-      const res = e.takeDamage(160, true);
+      const res = e.takeDamage(180, true);
       if (res.killed) {
         this.handleEnemyKilled(e.x, e.y, e.isGround, e.starDrop, e.formationId);
+      }
+    }
+    if (this.boss.active) {
+      for (const p of this.boss.parts) {
+        if (p.destroyed) continue;
+        const pos = this.boss.getPartWorldPos(p);
+        const res = this.boss.damagePart(p, 120, true);
+        this.pools.spawnExplosion(pos.x, pos.y, false);
+        if (res.bossDefeated) {
+          this.handleBossDefeated();
+          break;
+        }
       }
     }
     this.emitHud();
   }
 
   private spawnSingleTestEnemy(type: EnemyArchetype): void {
+    const diff = DIFFICULTY_MULT[activeRun.difficulty];
     const x = 90 + Math.random() * (GAME_WIDTH - 180);
     if (type === 'fokker') {
       const fid = this.nextFormationId++;
       this.formationRemaining.set(fid, 5);
       for (let i = 0; i < 5; i++) {
-        this.pools.spawnEnemy('fokker', Phaser.Math.Clamp(x + (i - 2) * 52, 60, GAME_WIDTH - 60), -30 - i * 44, fid);
+        if (this.pools.spawnEnemy('fokker', Phaser.Math.Clamp(x + (i - 2) * 52, 60, GAME_WIDTH - 60), -30 - i * 44, fid, diff.hpMult, diff.bulletSpeedMult)) {
+          activeRun.enemiesSpawned++;
+        }
       }
-    } else {
-      this.pools.spawnEnemy(type, x, -40, 0);
+    } else if (this.pools.spawnEnemy(type, x, -40, 0, diff.hpMult, diff.bulletSpeedMult)) {
+      activeRun.enemiesSpawned++;
     }
   }
 
-  private updateWaves(dtSec: number): void {
-    this.waveTimer -= dtSec;
-    if (this.waveTimer > 0) return;
+  private updatePhaseWaves(dtSec: number): void {
+    const phaseCfg = this.stageDef.phases[activeRun.currentPhase - 1];
+    if (!phaseCfg || phaseCfg.kind === 'merchant' || phaseCfg.kind === 'boss') return;
 
-    const pattern = this.waveIndex % 3;
-    this.waveIndex++;
+    this.phaseTimer -= dtSec;
+    const diff = DIFFICULTY_MULT[activeRun.difficulty];
 
-    if (pattern === 0) {
-      // 5-plane Fokker Dr.I formation
-      const fid = this.nextFormationId++;
-      this.formationRemaining.set(fid, 5);
-      const center = 120 + Math.random() * (GAME_WIDTH - 240);
-      for (let i = 0; i < 5; i++) {
-        this.pools.spawnEnemy('fokker', center + (i - 2) * 42, -30 - i * 48, fid);
+    // Spawn 1 rescue pilot mid-way through Phase 1 or Phase 3
+    if (phaseCfg.kind === 'combat' && !this.rescueSpawnedInPhase && this.phaseTimer < phaseCfg.durationSec * 0.55) {
+      this.rescueSpawnedInPhase = true;
+      if (this.pools.spawnRescue(110 + Math.random() * (GAME_WIDTH - 220), -30)) {
+        activeRun.rescuesSpawned++;
       }
-      this.waveTimer = 4.2;
-    } else if (pattern === 1) {
-      // Albatros D.Va Sniper pair + Ground Flak 88mm
-      this.pools.spawnEnemy('albatros', 130, -40);
-      this.pools.spawnEnemy('albatros', GAME_WIDTH - 130, -90);
-      this.pools.spawnEnemy('flak', GAME_WIDTH / 2 + (Math.random() - 0.5) * 160, -45);
-      this.waveTimer = 5.2;
+    }
+
+    if (this.phaseTimer > 0) {
+      this.waveTimer -= dtSec;
+      if (this.waveTimer <= 0) {
+        this.waveIndex++;
+        if (phaseCfg.kind === 'bonus_supply') {
+          // Bonus supply transports dropping lots of stars + power-ups
+          this.pools.spawnEnemy('supply', 100 + Math.random() * (GAME_WIDTH - 200), -40, 0, 1.0, 1.0);
+          if (this.waveIndex % 2 === 0) {
+            this.pools.spawnPowerUp(120 + Math.random() * (GAME_WIDTH - 240), -30, this.waveIndex % 4 === 0 ? 'repair' : 'overdrive');
+          }
+          this.waveTimer = 2.1;
+        } else {
+          // Combat wave mix tailored to biome
+          const pat = this.waveIndex % 3;
+          if (pat === 1) {
+            const fid = this.nextFormationId++;
+            this.formationRemaining.set(fid, 5);
+            const cx = 120 + Math.random() * (GAME_WIDTH - 240);
+            for (let i = 0; i < 5; i++) {
+              if (this.pools.spawnEnemy('fokker', cx + (i - 2) * 40, -30 - i * 44, fid, diff.hpMult, diff.bulletSpeedMult)) {
+                activeRun.enemiesSpawned++;
+              }
+            }
+            this.waveTimer = 3.8;
+          } else if (pat === 2) {
+            if (this.pools.spawnEnemy('albatros', 130, -40, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
+            if (this.pools.spawnEnemy('albatros', GAME_WIDTH - 130, -90, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
+            const groundType: EnemyArchetype = this.stageDef.hasNaval ? 'uboot' : 'flak';
+            if (this.pools.spawnEnemy(groundType, GAME_WIDTH / 2 + (Math.random() - 0.5) * 160, -45, 0, diff.hpMult, diff.bulletSpeedMult)) {
+              activeRun.enemiesSpawned++;
+            }
+            this.waveTimer = 4.5;
+          } else {
+            const groundType: EnemyArchetype = this.stageDef.hasNaval ? 'destroyer' : 'flak';
+            if (this.pools.spawnEnemy(groundType, 120, -40, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
+            if (this.pools.spawnEnemy(groundType, GAME_WIDTH - 120, -110, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
+            this.waveTimer = 4.2;
+          }
+        }
+      }
     } else {
-      // Mixed ground Flak + Fokker flankers
-      this.pools.spawnEnemy('flak', 110, -40);
-      this.pools.spawnEnemy('flak', GAME_WIDTH - 110, -120);
-      const fid = this.nextFormationId++;
-      this.formationRemaining.set(fid, 4);
-      for (let i = 0; i < 4; i++) {
-        this.pools.spawnEnemy('fokker', GAME_WIDTH / 2 + (i - 1.5) * 56, -40 - i * 42, fid);
+      // Wait for active enemies to clear or scroll off, then advance to PhaseMapScene
+      const anyActive = this.pools.enemies.some((e) => e.active);
+      if (!anyActive || this.phaseTimer < -4.0) {
+        this.transitionToNextPhase();
       }
-      this.waveTimer = 4.8;
     }
   }
 
   private handleEnemyKilled(x: number, y: number, isGround: boolean, starDrop: number, formationId: number): void {
+    activeRun.enemiesKilled++;
     this.pools.spawnExplosion(x, y, isGround);
     audioManager.playExplosion(isGround);
 
     if (isGround) {
       this.pools.spawnCrater(x, y);
-      // 30ms hitstop + micro-shake for heavy/ground destruction
       this.hitstopTimer = 0.03;
       this.actionCam.shake(150, 0.008);
       this.worldCam.shake(150, 0.008);
@@ -289,7 +539,11 @@ export class GameScene extends Phaser.Scene {
       this.pools.spawnStar(x, y, 1);
     }
 
-    // Track formation clear combo
+    // Occasional power-up drop
+    if (Math.random() < 0.08) {
+      this.pools.spawnPowerUp(x, y, Math.random() < 0.5 ? 'overdrive' : 'repair');
+    }
+
     if (formationId > 0) {
       const left = (this.formationRemaining.get(formationId) ?? 1) - 1;
       if (left <= 0) {
@@ -298,7 +552,7 @@ export class GameScene extends Phaser.Scene {
         for (let i = 0; i < 5; i++) {
           this.pools.spawnStar(x, y, 2);
         }
-        this.game.events.emit('hud:banner', `FORMATION CLEAR! +5 ★`);
+        this.game.events.emit('hud:banner', 'FORMATION CLEAR! +5 ★');
       } else {
         this.formationRemaining.set(formationId, left);
       }
@@ -306,39 +560,59 @@ export class GameScene extends Phaser.Scene {
     this.emitHud();
   }
 
+  private handleBossDefeated(): void {
+    this.hitstopTimer = 0.07;
+    this.actionCam.shake(450, 0.022);
+    this.worldCam.shake(450, 0.022);
+    audioManager.playExplosion(true);
+
+    for (let i = 0; i < 18; i++) {
+      this.pools.spawnStar(this.boss.x + (Math.random() - 0.5) * 140, this.boss.y + (Math.random() - 0.5) * 70, 2);
+    }
+    for (let i = 0; i < 5; i++) {
+      this.pools.spawnExplosion(this.boss.x + (Math.random() - 0.5) * 160, this.boss.y + (Math.random() - 0.5) * 60, true);
+    }
+    for (const b of this.pools.enemyBullets) b.deactivate();
+
+    this.game.events.emit('hud:banner', 'BOSS DESTROYED!');
+    this.time.delayedCall(1500, () => this.completeStageVictory());
+  }
+
   private emitHud(): void {
     this.game.events.emit('hud:update', {
       hp: this.player.hp,
       maxHp: this.player.maxHp,
-      stars: this.stars,
+      stars: activeRun.starsCollected,
       bombs: this.player.bombs,
       shields: this.player.shieldCharges,
       shieldActive: this.player.shieldTimer > 0,
+      overdriveActive: this.player.overdriveTimer > 0,
       combo: this.combo,
+      phase: activeRun.currentPhase,
+      bossName: this.boss.active ? this.boss.name : undefined,
+      bossHpRatio: this.boss.active ? this.boss.getHpRatio() : undefined,
     });
   }
 
   public update(_time: number, rawDeltaMs: number): void {
     const rawDtSec = Math.min(rawDeltaMs / 1000, 0.05);
-
-    // Update Perf HUD even when paused
-    const timeScale = this.paused ? 0 : this.inputCtrl.updateTimeScale(rawDtSec);
+    const frozen = this.paused || this.merchantActive;
+    const timeScale = frozen ? 0 : this.inputCtrl.updateTimeScale(rawDtSec);
     devMenu.updatePerf(this.game.loop.actualFps, rawDeltaMs, this.pools.getStats(), timeScale);
 
-    if (this.paused) return;
+    if (frozen) return;
 
-    // Micro hitstop freeze frame
     if (this.hitstopTimer > 0) {
       this.hitstopTimer -= rawDtSec;
       return;
     }
 
     const dtSec = rawDtSec * timeScale;
+    this.sceneAge += dtSec;
 
-    // 1. Scroll World Layers (Terrain + Parallax Low Clouds)
+    // 1. Scroll Biome Terrain & Low Clouds + Searchlight Beams (City London / Ruhr Night)
     this.terrain.tilePositionY -= this.terrainScrollSpeed * dtSec;
-    for (let i = 0; i < this.clouds.length; i++) {
-      const c = this.clouds[i];
+    for (const c of this.clouds) {
       c.y += this.terrainScrollSpeed * 1.35 * dtSec;
       if (c.y > GAME_HEIGHT + 90) {
         c.y = -90;
@@ -346,36 +620,42 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 2. Player Movement & Auto-Fire (movement uses rawDtSec for snappy 1:1 drag even in slow-mo!)
+    this.searchlightGfx.clear();
+    if (this.stageDef.hasSearchlight) {
+      const lx = GAME_WIDTH / 2 + Math.sin(this.sceneAge * 0.9) * 210;
+      this.searchlightGfx.fillStyle(0xf8f9fa, 0.11);
+      this.searchlightGfx.fillTriangle(40, GAME_HEIGHT, lx - 45, 0, lx + 45, 0);
+      const rx = GAME_WIDTH / 2 + Math.cos(this.sceneAge * 0.7) * 200;
+      this.searchlightGfx.fillTriangle(GAME_WIDTH - 40, GAME_HEIGHT, rx - 40, 0, rx + 40, 0);
+    }
+
+    // 2. Player Update (with subtle Desert crosswind if biome hasCrosswind)
     if (this.player.alive) {
       const move = this.inputCtrl.consumeMovement(rawDtSec, this.player.x, this.player.y);
+      const windX = this.stageDef.hasCrosswind ? Math.sin(this.sceneAge * 0.8) * 18 * dtSec : 0;
+      const clampedX = Phaser.Math.Clamp(move.x + windX, 28, GAME_WIDTH - 28);
+
       this.player.update(
         dtSec,
         rawDtSec,
-        move.x,
+        clampedX,
         move.y,
         move.vx,
         this.inputCtrl.isFiring(),
         (bx, by, bvx, bvy, dmg, ap) => this.pools.spawnPlayerBullet(bx, by, bvx, bvy, dmg, ap),
         (sx, sy, dark) => this.pools.spawnSmoke(sx, sy, dark)
       );
-      this.updateWaves(dtSec);
+      this.updatePhaseWaves(dtSec);
     }
 
     // 3. Update Bullets
-    for (let i = 0; i < this.pools.playerBullets.length; i++) {
-      this.pools.playerBullets[i].update(dtSec);
-    }
-    for (let i = 0; i < this.pools.enemyBullets.length; i++) {
-      this.pools.enemyBullets[i].update(dtSec);
-    }
+    for (const b of this.pools.playerBullets) b.update(dtSec);
+    for (const b of this.pools.enemyBullets) b.update(dtSec);
 
-    // 4. Update Enemies & Render Telegraphs (Sniper Laser + Flak AOE Circle)
+    // 4. Update Enemies & Multi-Part Boss + Telegraphs
     this.telegraphGfx.clear();
-    for (let i = 0; i < this.pools.enemies.length; i++) {
-      const e = this.pools.enemies[i];
+    for (const e of this.pools.enemies) {
       if (!e.active) continue;
-
       e.update(dtSec, this.player.x, this.player.y, {
         onFireBullet: (bx, by, bvx, bvy, tex, r) => this.pools.spawnEnemyBullet(bx, by, bvx, bvy, tex, r),
         onSpawnSmoke: (sx, sy, dark) => this.pools.spawnSmoke(sx, sy, dark),
@@ -392,7 +672,6 @@ export class GameScene extends Phaser.Scene {
         },
       });
 
-      // Draw active telegraph indicators
       if (e.active && (e.state === 'TELEGRAPH_AIM' || e.state === 'LOCKED')) {
         if (e.archetype === 'albatros') {
           const isLocked = e.state === 'LOCKED';
@@ -414,36 +693,71 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 5. Collisions: Player Bullets vs Enemies
-    for (let i = 0; i < this.pools.playerBullets.length; i++) {
-      const b = this.pools.playerBullets[i];
+    if (this.boss.active) {
+      this.boss.update(dtSec, this.player.x, this.player.y, {
+        onFireBullet: (bx, by, bvx, bvy, tex, r) => this.pools.spawnEnemyBullet(bx, by, bvx, bvy, tex, r),
+        onSpawnSmoke: (sx, sy, dark) => this.pools.spawnSmoke(sx, sy, dark),
+      });
+    }
+
+    // 5. Collisions: Player Bullets vs Enemies & Boss Parts
+    for (const b of this.pools.playerBullets) {
       if (!b.active) continue;
+      let consumed = false;
 
-      for (let j = 0; j < this.pools.enemies.length; j++) {
-        const e = this.pools.enemies[j];
-        if (!e.active) continue;
-
+      for (const e of this.pools.enemies) {
+        if (!e.active || e.invulnerable) continue;
         const dx = b.x - e.x;
         const dy = b.y - e.y;
         const r = b.radius + e.hitRadius;
         if (dx * dx + dy * dy <= r * r) {
           const res = e.takeDamage(b.damage, b.armorPiercing);
-          this.pools.spawnSpark(b.x, b.y, res.wasHeavyRicochet);
-          audioManager.playHit(res.wasHeavyRicochet);
-          b.deactivate();
-
-          if (res.killed) {
-            this.handleEnemyKilled(e.x, e.y, e.isGround, e.starDrop, e.formationId);
+          if (!res.ignored) {
+            this.pools.spawnSpark(b.x, b.y, res.wasHeavyRicochet);
+            audioManager.playHit(res.wasHeavyRicochet);
+            b.deactivate();
+            consumed = true;
+            if (res.killed) {
+              this.handleEnemyKilled(e.x, e.y, e.isGround, e.starDrop, e.formationId);
+            }
+            break;
           }
-          break;
+        }
+      }
+
+      if (!consumed && this.boss.active) {
+        for (const p of this.boss.parts) {
+          if (p.destroyed) continue;
+          const pos = this.boss.getPartWorldPos(p);
+          const dx = b.x - pos.x;
+          const dy = b.y - pos.y;
+          const r = b.radius + p.hitRadius;
+          if (dx * dx + dy * dy <= r * r) {
+            const res = this.boss.damagePart(p, b.damage, b.armorPiercing);
+            this.pools.spawnSpark(b.x, b.y, res.ricochet);
+            audioManager.playHit(res.ricochet);
+            b.deactivate();
+            if (res.partDestroyed) {
+              this.pools.spawnExplosion(pos.x, pos.y, true);
+              audioManager.playExplosion(true);
+              this.hitstopTimer = 0.035;
+              this.actionCam.shake(180, 0.01);
+              for (let k = 0; k < 5; k++) this.pools.spawnStar(pos.x, pos.y, 1);
+              this.game.events.emit('hud:banner', `${p.id} DESTROYED!`);
+            }
+            if (res.bossDefeated) {
+              this.handleBossDefeated();
+            }
+            this.emitHud();
+            break;
+          }
         }
       }
     }
 
-    // 6. Collisions: Enemy Bullets & Air Enemies vs Player 10x10 Core Hitbox
+    // 6. Collisions: Enemy Bullets & Air Enemies vs Player
     if (this.player.alive) {
-      for (let i = 0; i < this.pools.enemyBullets.length; i++) {
-        const b = this.pools.enemyBullets[i];
+      for (const b of this.pools.enemyBullets) {
         if (!b.active) continue;
         const dx = b.x - this.player.x;
         const dy = b.y - this.player.y;
@@ -454,8 +768,7 @@ export class GameScene extends Phaser.Scene {
         }
       }
 
-      for (let i = 0; i < this.pools.enemies.length; i++) {
-        const e = this.pools.enemies[i];
+      for (const e of this.pools.enemies) {
         if (!e.active || e.isGround) continue;
         const dx = e.x - this.player.x;
         const dy = e.y - this.player.y;
@@ -466,10 +779,56 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 7. Update Magnetic Star Pickups
+    // 7. Update Rescue Pilots (draw circular hoist progress ring!)
+    for (const r of this.pools.rescues) {
+      if (!r.active) continue;
+      const status = r.update(dtSec, this.player.x, this.player.y, this.player.alive);
+      if (status === 'rescued') {
+        activeRun.rescuesSaved++;
+        activeRun.starsCollected += 25;
+        this.player.heal(20);
+        audioManager.playSkill();
+        this.game.events.emit('hud:banner', 'PILOT RESCUED! +25 ★  +20 HP');
+        this.emitHud();
+      } else if (r.active) {
+        // Draw rescue signal ring + hoist arc
+        this.telegraphGfx.lineStyle(1.5, 0x52b788, 0.45);
+        this.telegraphGfx.strokeCircle(r.x, r.y, r.hoistRadius);
+        if (r.hoistProgress > 0) {
+          this.telegraphGfx.lineStyle(4, 0x74c69d, 0.95);
+          this.telegraphGfx.beginPath();
+          this.telegraphGfx.arc(
+            r.x,
+            r.y,
+            30,
+            -Math.PI / 2,
+            -Math.PI / 2 + Math.PI * 2 * r.hoistProgress,
+            false
+          );
+          this.telegraphGfx.strokePath();
+        }
+      }
+    }
+
+    // 8. Update Power-Up Drops
+    for (const p of this.pools.powerUps) {
+      if (!p.active) continue;
+      const picked = p.update(dtSec, this.player.x, this.player.y, this.player.alive);
+      if (picked === 'overdrive') {
+        this.player.grantOverdrive(6.0);
+        this.game.events.emit('hud:banner', 'OVERDRIVE FIRE! (6s)');
+        this.emitHud();
+      } else if (picked === 'repair') {
+        this.player.heal(Math.round(this.player.maxHp * 0.25));
+        audioManager.playStarPickup();
+        this.game.events.emit('hud:banner', 'REPAIR +25% HP');
+        this.emitHud();
+      }
+    }
+
+    // 9. Update Magnetic Stars
     let starsGained = 0;
-    for (let i = 0; i < this.pools.stars.length; i++) {
-      const s = this.pools.stars[i];
+    for (const s of this.pools.stars) {
       if (!s.active) continue;
       if (s.update(dtSec, this.player.x, this.player.y, this.player.magnetRadius)) {
         starsGained += s.value;
@@ -477,27 +836,29 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (starsGained > 0) {
-      this.stars += starsGained;
+      activeRun.starsCollected += starsGained;
       this.emitHud();
     }
 
-    // 8. Update Pooled VFX & Craters
+    // 10. Update Pooled VFX & Craters + Debug Overlays
     this.pools.updateVfxAndCraters(dtSec, this.terrainScrollSpeed);
-
-    // 9. DevMenu Hitbox & Rig State Overlay
     this.renderDebugOverlays();
   }
 
   private damagePlayer(amount: number): void {
     const hurt = this.player.takeDamage(amount);
     if (hurt) {
+      activeRun.tookDamage = true;
       this.combo = 0;
       this.actionCam.shake(180, 0.012);
       this.worldCam.shake(180, 0.012);
       if (!this.player.alive) {
         this.pools.spawnExplosion(this.player.x, this.player.y, true);
         audioManager.setSlowMoFilter(false);
-        this.game.events.emit('hud:gameover', { stars: this.stars });
+        this.game.events.emit('hud:gameover', {
+          stars: activeRun.starsCollected,
+          phase: activeRun.currentPhase,
+        });
       }
     }
     this.emitHud();
@@ -509,7 +870,6 @@ export class GameScene extends Phaser.Scene {
 
     if (tuning.showHitboxes) {
       if (this.player.alive) {
-        // Green 10x10 core hitbox
         this.debugGfx.lineStyle(2, 0x00ff88, 1);
         this.debugGfx.strokeRect(
           this.player.x - this.player.coreRadius,
@@ -517,17 +877,19 @@ export class GameScene extends Phaser.Scene {
           this.player.coreRadius * 2,
           this.player.coreRadius * 2
         );
-        // Yellow magnet radius
         this.debugGfx.lineStyle(1, 0xffd166, 0.55);
         this.debugGfx.strokeCircle(this.player.x, this.player.y, this.player.magnetRadius);
       }
 
-      // Red enemy hitboxes
       this.debugGfx.lineStyle(1.5, 0xff4d4d, 0.85);
-      for (let i = 0; i < this.pools.enemies.length; i++) {
-        const e = this.pools.enemies[i];
-        if (e.active) {
-          this.debugGfx.strokeCircle(e.x, e.y, e.hitRadius);
+      for (const e of this.pools.enemies) {
+        if (e.active) this.debugGfx.strokeCircle(e.x, e.y, e.hitRadius);
+      }
+      if (this.boss.active) {
+        for (const p of this.boss.parts) {
+          if (p.destroyed) continue;
+          const pos = this.boss.getPartWorldPos(p);
+          this.debugGfx.strokeCircle(pos.x, pos.y, p.hitRadius);
         }
       }
     }
@@ -545,14 +907,10 @@ export class GameScene extends Phaser.Scene {
         }
       }
 
-      for (let i = 0; i < this.pools.enemies.length && labelIdx < this.debugLabels.length; i++) {
-        const e = this.pools.enemies[i];
-        if (!e.active) continue;
+      for (const e of this.pools.enemies) {
+        if (!e.active || labelIdx >= this.debugLabels.length) continue;
         const lbl = this.debugLabels[labelIdx++];
-        lbl
-          .setPosition(e.x, e.y - 26)
-          .setText(`${e.archetype.toUpperCase()} [${e.rig.getStateLabel()}] ${Math.ceil(e.hp)}`)
-          .setVisible(true);
+        lbl.setPosition(e.x, e.y - 26).setText(`${e.archetype.toUpperCase()} [${e.rig.getStateLabel()}] ${Math.ceil(e.hp)}`).setVisible(true);
       }
     }
 

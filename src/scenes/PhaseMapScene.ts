@@ -1,0 +1,205 @@
+import Phaser from 'phaser';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
+import { audioManager } from '../core/AudioManager';
+import { activeRun } from '../core/RunState';
+import { getStageDef } from '../data/stages';
+import { TEXTURES } from '../visuals/TextureFactory';
+
+export interface PhaseMapData {
+  fromPhase: number; // 0 if starting stage
+  toPhase: number; // 1..5, or 6 if stage cleared
+  penaltyApplied?: boolean;
+}
+
+/**
+ * Vintage WWI military parchment route map shown between every stage phase.
+ * Animates the biplane icon along the dashed flight route to the next node.
+ */
+export class PhaseMapScene extends Phaser.Scene {
+  private proceeded = false;
+  private dataIn!: PhaseMapData;
+
+  constructor() {
+    super('PhaseMapScene');
+  }
+
+  public init(data: PhaseMapData): void {
+    this.dataIn = data ?? { fromPhase: 0, toPhase: 1 };
+    this.proceeded = false;
+  }
+
+  public create(): void {
+    const stage = getStageDef(activeRun.stageId);
+    const toPhase = this.dataIn.toPhase;
+
+    // Vintage parchment backdrop
+    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x2a241b);
+    this.add
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 36, GAME_HEIGHT - 120, 0x3b3326)
+      .setStrokeStyle(3, 0xb89c6e);
+
+    // Subtle grid lines
+    const grid = this.add.graphics();
+    grid.lineStyle(1, 0x6b5c43, 0.35);
+    for (let x = 54; x < GAME_WIDTH - 20; x += 60) {
+      grid.lineBetween(x, 70, x, GAME_HEIGHT - 70);
+    }
+    for (let y = 90; y < GAME_HEIGHT - 70; y += 70) {
+      grid.lineBetween(24, y, GAME_WIDTH - 24, y);
+    }
+
+    this.add
+      .text(GAME_WIDTH / 2, 108, `STAGE ${stage.id} · ${stage.name}`, {
+        fontFamily: 'Georgia, serif',
+        fontSize: '26px',
+        fontStyle: 'bold',
+        color: '#f4e4c1',
+      })
+      .setOrigin(0.5);
+
+    this.add
+      .text(GAME_WIDTH / 2, 144, '战区航线进度图 · FLIGHT ROUTE', {
+        fontFamily: 'monospace',
+        fontSize: '13px',
+        color: '#d4a359',
+      })
+      .setOrigin(0.5);
+
+    // 5 Phase Nodes along a winding vertical S-curve (bottom = Phase 1 -> top = Phase 5 Boss)
+    const nodes = [
+      { x: 165, y: 710 },
+      { x: 365, y: 585 },
+      { x: 175, y: 460 },
+      { x: 360, y: 340 },
+      { x: 270, y: 225 },
+    ];
+
+    // Draw dashed route path
+    const route = this.add.graphics();
+    for (let i = 0; i < nodes.length - 1; i++) {
+      const a = nodes[i];
+      const b = nodes[i + 1];
+      const completed = i + 1 < toPhase;
+      route.lineStyle(3, completed ? 0xffb703 : 0x8f7e62, completed ? 0.95 : 0.55);
+      const steps = 12;
+      for (let s = 0; s < steps; s += 2) {
+        const t0 = s / steps;
+        const t1 = Math.min(1, (s + 1) / steps);
+        route.lineBetween(
+          Phaser.Math.Linear(a.x, b.x, t0),
+          Phaser.Math.Linear(a.y, b.y, t0),
+          Phaser.Math.Linear(a.x, b.x, t1),
+          Phaser.Math.Linear(a.y, b.y, t1)
+        );
+      }
+    }
+
+    const icons = ['⚔️', '★', '⚔️', '🛒', '💀'];
+    nodes.forEach((pt, idx) => {
+      const pNum = idx + 1;
+      const cfg = stage.phases[idx];
+      const done = pNum < toPhase;
+      const current = pNum === toPhase;
+
+      const fill = done ? 0x3a6b48 : current ? 0xb84a27 : 0x262119;
+      const stroke = current ? 0xffd166 : done ? 0x74c69d : 0x8f7e62;
+
+      this.add.circle(pt.x, pt.y, current ? 30 : 24, fill).setStrokeStyle(current ? 3.5 : 2, stroke);
+      this.add
+        .text(pt.x, pt.y, done ? '✓' : icons[idx], {
+          fontSize: current ? '22px' : '18px',
+          color: '#fff8eb',
+        })
+        .setOrigin(0.5);
+
+      const labelX = pt.x < GAME_WIDTH / 2 ? pt.x + 42 : pt.x - 42;
+      const originX = pt.x < GAME_WIDTH / 2 ? 0 : 1;
+      this.add
+        .text(labelX, pt.y, `P${pNum} ${cfg.title}`, {
+          fontFamily: 'sans-serif',
+          fontSize: current ? '15px' : '13px',
+          fontStyle: current ? 'bold' : 'normal',
+          color: current ? '#ffd166' : done ? '#95d5b2' : '#bfb5a2',
+        })
+        .setOrigin(originX, 0.5);
+    });
+
+    // Animated plane icon flying from previous node to target node
+    const fromIdx = Phaser.Math.Clamp(this.dataIn.fromPhase - 1, 0, 4);
+    const toIdx = Phaser.Math.Clamp(toPhase - 1, 0, 4);
+    const startPt = this.dataIn.fromPhase === 0 ? { x: 165, y: 785 } : nodes[fromIdx];
+    const endPt = nodes[toIdx];
+
+    const plane = this.add.image(startPt.x, startPt.y, TEXTURES.PLAYER_LEVEL).setScale(0.75);
+    plane.setRotation(Math.atan2(endPt.y - startPt.y, endPt.x - startPt.x) + Math.PI / 2);
+
+    this.tweens.add({
+      targets: plane,
+      x: endPt.x,
+      y: endPt.y,
+      duration: 950,
+      ease: 'Sine.easeInOut',
+    });
+
+    if (this.dataIn.penaltyApplied) {
+      this.add
+        .text(GAME_WIDTH / 2, 790, '⚠ 强行突进惩罚：-30% 阶段星星 · 70% 血量开局', {
+          fontFamily: 'sans-serif',
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: '#ff6b6b',
+        })
+        .setOrigin(0.5);
+    }
+
+    const nextCfg = stage.phases[toIdx];
+    this.add
+      .text(GAME_WIDTH / 2, 835, `即将进入：Phase ${toPhase} — ${nextCfg.title}`, {
+        fontFamily: 'sans-serif',
+        fontSize: '16px',
+        fontStyle: 'bold',
+        color: '#fff8eb',
+      })
+      .setOrigin(0.5);
+
+    this.add
+      .text(GAME_WIDTH / 2, 870, '点击任意处立即出发', {
+        fontFamily: 'monospace',
+        fontSize: '12px',
+        color: '#bfb5a2',
+      })
+      .setOrigin(0.5);
+
+    this.input.once('pointerdown', () => {
+      audioManager.unlock();
+      this.proceed();
+    });
+
+    this.time.delayedCall(1900, () => this.proceed());
+  }
+
+  private proceed(): void {
+    if (this.proceeded) return;
+    this.proceeded = true;
+
+    const toPhase = this.dataIn.toPhase;
+    activeRun.currentPhase = toPhase;
+
+    // Check if a random mini-game is scheduled before Phase 1 or Phase 3
+    if (toPhase === 1 && activeRun.scheduledMiniGames.before_1) {
+      const kind = activeRun.scheduledMiniGames.before_1;
+      delete activeRun.scheduledMiniGames.before_1;
+      this.scene.start('MiniGameScene', { kind, nextScene: 'GameScene' });
+      return;
+    }
+    if (toPhase === 3 && activeRun.scheduledMiniGames.before_3) {
+      const kind = activeRun.scheduledMiniGames.before_3;
+      delete activeRun.scheduledMiniGames.before_3;
+      this.scene.start('MiniGameScene', { kind, nextScene: 'GameScene' });
+      return;
+    }
+
+    this.scene.start('GameScene');
+    this.scene.launch('HudScene');
+  }
+}

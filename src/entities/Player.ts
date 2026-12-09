@@ -29,7 +29,15 @@ export class Player {
   public shieldCharges = 2;
   public shieldTimer = 0;
   public invulnTimer = 0;
+  public overdriveTimer = 0;
   public alive = true;
+
+  private mainCannonLevel = 1;
+  private wingGunsLevel = 0;
+  private fireRateMult = 1.0;
+  private shieldDuration = 4.5;
+  private hasRearGunner = false;
+  private rearGunCooldown = 0;
 
   private fireCooldown = 0;
   private smokeTimer = 0;
@@ -49,7 +57,7 @@ export class Player {
       shadowOffset: { x: 24, y: 34 },
       propellerTexture: TEXTURES.PROPELLER,
       propellerOffset: { x: 0, y: -23 },
-      normalMapKey: 'player_camel_n', // Reserved for Phase 5 HD-2D
+      normalMapKey: 'player_camel_n',
       sockets: {
         muzzles: [
           { x: -7, y: -22 },
@@ -69,14 +77,35 @@ export class Player {
       .setVisible(false);
   }
 
-  public reset(): void {
+  public applyLoadout(
+    upgrades: {
+      mainCannon: number;
+      wingGuns: number;
+      hullArmor: number;
+      starMagnet: number;
+      megaBomb: number;
+      shield: number;
+    },
+    plane: { hpBonus: number; fireRateMult: number; hasRearGunner: boolean }
+  ): void {
+    this.mainCannonLevel = upgrades.mainCannon;
+    this.wingGunsLevel = upgrades.wingGuns;
+    this.maxHp = Math.max(60, 100 + (upgrades.hullArmor - 1) * 20 + plane.hpBonus);
+    this.magnetRadius = 110 + (upgrades.starMagnet - 1) * 28;
+    this.bombs = 1 + upgrades.megaBomb;
+    this.shieldCharges = 1 + upgrades.shield;
+    this.shieldDuration = 4.0 + upgrades.shield * 0.8;
+    this.fireRateMult = plane.fireRateMult;
+    this.hasRearGunner = plane.hasRearGunner;
+  }
+
+  public reset(hpRatio = 1.0): void {
     this.x = GAME_WIDTH / 2;
     this.y = GAME_HEIGHT * 0.78;
     this.vx = 0;
-    this.hp = this.maxHp;
-    this.bombs = 2;
-    this.shieldCharges = 2;
+    this.hp = Math.max(1, Math.round(this.maxHp * hpRatio));
     this.shieldTimer = 0;
+    this.overdriveTimer = 0;
     this.invulnTimer = 1.0;
     this.alive = true;
     this.fireCooldown = 0;
@@ -86,10 +115,23 @@ export class Player {
     this.shieldRing.setVisible(false);
   }
 
-  public activateShield(): boolean {
-    if (!this.alive || this.shieldTimer > 0 || this.shieldCharges <= 0) return false;
-    this.shieldCharges--;
-    this.shieldTimer = 4.5;
+  public heal(amount: number): void {
+    if (!this.alive) return;
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+  }
+
+  public grantOverdrive(seconds = 6.0): void {
+    this.overdriveTimer = Math.max(this.overdriveTimer, seconds);
+    audioManager.playSkill();
+  }
+
+  public activateShield(free = false): boolean {
+    if (!this.alive) return false;
+    if (!free) {
+      if (this.shieldTimer > 0 || this.shieldCharges <= 0) return false;
+      this.shieldCharges--;
+    }
+    this.shieldTimer = this.shieldDuration;
     audioManager.playSkill();
     return true;
   }
@@ -197,24 +239,58 @@ export class Player {
       }
     }
 
-    // Auto-fire main Vickers MG
+    // Auto-fire main Vickers MG + Wing Guns + Overdrive + Bristol Rear Gunner
+    if (this.overdriveTimer > 0) {
+      this.overdriveTimer = Math.max(0, this.overdriveTimer - dtSec);
+    }
+
     this.fireCooldown -= dtSec;
     if (firing && this.fireCooldown <= 0) {
-      this.fireCooldown = tuning.maxWeapon ? 0.085 : 0.115;
+      const isMax = tuning.maxWeapon || this.overdriveTimer > 0;
+      const lvl = isMax ? 10 : this.mainCannonLevel;
+      const baseCd = Math.max(0.072, (0.125 - (lvl - 1) * 0.005) / this.fireRateMult);
+      this.fireCooldown = this.overdriveTimer > 0 ? baseCd * 0.72 : baseCd;
+
+      const dmg = 11 + (lvl - 1) * 2;
+      const ap = lvl >= 9 || isMax;
+
       const m0 = this.rig.getWorldSocket(this.rig.sockets.muzzles[0]);
       const m1 = this.rig.getWorldSocket(this.rig.sockets.muzzles[1]);
-      onSpawnBullet(m0.x, m0.y, 0, -820, 12, tuning.maxWeapon);
-      onSpawnBullet(m1.x, m1.y, 0, -820, 12, tuning.maxWeapon);
 
-      if (tuning.maxWeapon) {
+      if (lvl < 3) {
+        // Lv 1-2: crisp twin/center Vickers
+        onSpawnBullet(m0.x, m0.y, 0, -820, dmg, ap);
+        onSpawnBullet(m1.x, m1.y, 0, -820, dmg, ap);
+      } else if (lvl < 6) {
+        // Lv 3-5: triple forward burst
+        onSpawnBullet(m0.x, m0.y, -28, -820, dmg, ap);
+        onSpawnBullet(this.x, this.y - 25, 0, -850, dmg + 2, ap);
+        onSpawnBullet(m1.x, m1.y, 28, -820, dmg, ap);
+      } else {
+        // Lv 6-10: dense 3-way fan + armor piercing at Lv9+
+        onSpawnBullet(m0.x, m0.y, -55, -810, dmg, ap);
+        onSpawnBullet(this.x, this.y - 25, 0, -860, dmg + 3, ap);
+        onSpawnBullet(m1.x, m1.y, 55, -810, dmg, ap);
+      }
+
+      if (this.wingGunsLevel > 0 || isMax) {
+        const wDmg = 8 + this.wingGunsLevel * 1.5;
         const w0 = this.rig.getWorldSocket(this.rig.sockets.muzzles[2]);
         const w1 = this.rig.getWorldSocket(this.rig.sockets.muzzles[3]);
-        onSpawnBullet(w0.x, w0.y, -135, -790, 10, true);
-        onSpawnBullet(w1.x, w1.y, 135, -790, 10, true);
-        onSpawnBullet(this.x, this.y - 25, 0, -860, 14, true);
+        onSpawnBullet(w0.x, w0.y, -150, -780, wDmg, ap);
+        onSpawnBullet(w1.x, w1.y, 150, -780, wDmg, ap);
       }
 
       audioManager.playGun();
+    }
+
+    if (this.hasRearGunner) {
+      this.rearGunCooldown -= dtSec;
+      if (this.rearGunCooldown <= 0) {
+        this.rearGunCooldown = 0.55;
+        onSpawnBullet(this.x, this.y + 16, -120, 420, 10, false);
+        onSpawnBullet(this.x, this.y + 16, 120, 420, 10, false);
+      }
     }
   }
 }
