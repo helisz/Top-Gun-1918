@@ -37,15 +37,51 @@ export const TEXTURES = {
   TERRAIN_TILE: 'terrain_wetland',
 } as const;
 
+/** Logical gameplay display sizes (px) used to auto-fit 4x HD external PNG overrides cleanly. */
+export const TEXTURE_LOGICAL_SIZE: Record<string, [number, number]> = {
+  player_bank_l2: [64, 64],
+  player_bank_l1: [64, 64],
+  player_level: [64, 64],
+  player_bank_r1: [64, 64],
+  player_bank_r2: [64, 64],
+  propeller: [24, 8],
+  shadow_plane: [56, 56],
+  enemy_fokker: [48, 48],
+  enemy_albatros: [56, 56],
+  enemy_flak_base: [56, 56],
+  enemy_flak_turret: [40, 40],
+  enemy_destroyer: [48, 72],
+  enemy_uboot: [40, 72],
+  enemy_uboot_sub: [40, 72],
+  enemy_supply: [64, 60],
+  enemy_balloon: [48, 48],
+  enemy_train_car: [48, 60],
+  boss_hull: [280, 132],
+  boss_part: [44, 44],
+  boss_part_wreck: [44, 44],
+  rescue_pilot: [36, 38],
+  powerup_overdrive: [32, 32],
+  powerup_repair: [32, 32],
+  powerup_wingman: [32, 32],
+  bullet_player: [8, 16],
+  bullet_enemy: [16, 16],
+  bullet_sniper: [12, 20],
+  star: [24, 24],
+  crater: [48, 48],
+  cloud: [128, 84],
+};
+
 /**
- * Generates crisp procedural greybox/pixel textures at boot.
- * In Phase 5, these keys map 1:1 to final HD-2D Texture Atlases with zero gameplay changes.
+ * Generates crisp procedural greybox/pixel textures at boot for any key not overridden by external PNGs.
  */
 export function generateProceduralTextures(scene: Phaser.Scene): void {
   const needs = (key: string): boolean => !scene.textures.exists(key);
   const gen = (g: Phaser.GameObjects.Graphics, key: string, w: number, h: number): void => {
     if (needs(key)) {
       g.generateTexture(key, w, h);
+      if (scene.textures.exists(key)) {
+        scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
     }
     g.destroy();
   };
@@ -693,23 +729,6 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillStyle(0x2b2d30, 1);
     g.fillCircle(24, 28, 9);
     gen(g, TEXTURES.ENEMY_TRAIN_CAR, 48, 60);
-  }
-
-  // Enforce NEAREST filtering on every pixel-art & terrain texture so game world stays razor-sharp
-  const pixelKeys = [
-    ...Object.values(TEXTURES),
-    'terrain_ocean',
-    'terrain_city_marne',
-    'terrain_jungle',
-    'terrain_desert',
-    'terrain_city_london',
-    'terrain_volcano',
-    'terrain_ruhr_night',
-  ];
-  for (const key of pixelKeys) {
-    if (scene.textures.exists(key)) {
-      scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
-    }
   }
 }
 
