@@ -19,7 +19,7 @@ import {
 import { PLANE_DEFS } from '../data/upgrades';
 import { devMenu, MiniGameKind } from '../debug/DevMenu';
 import { Boss } from '../entities/Boss';
-import { EnemyArchetype, FlightPattern } from '../entities/Enemy';
+import { Enemy, EnemyArchetype, FlightPattern } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { enterSceneFade, transitionToScene } from '../ui/SceneTransition';
 import { HD2D_POSTFX_KEY, Hd2dWorldPostFx } from '../visuals/Hd2dPostFx';
@@ -32,6 +32,23 @@ interface AmbientMote {
   vy: number;
   size: number;
   alpha: number;
+}
+
+interface NukeBlast {
+  phase: 'falling' | 'detonating';
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  age: number;
+  fallDuration: number;
+  blastDuration: number;
+  radius: number;
+  maxRadius: number;
+  smokeAccum: number;
+  hitEnemies: Set<Enemy>;
+  hitBossParts: Set<string>;
+  hitBossHull: boolean;
 }
 
 export class GameScene extends Phaser.Scene {
@@ -60,6 +77,8 @@ export class GameScene extends Phaser.Scene {
   private boss!: Boss;
 
   private telegraphGfx!: Phaser.GameObjects.Graphics;
+  private bombBlastGfx!: Phaser.GameObjects.Graphics;
+  private nukeBlasts: NukeBlast[] = [];
   private debugGfx!: Phaser.GameObjects.Graphics;
   private debugLabels: Phaser.GameObjects.Text[] = [];
   private sosArrowText!: Phaser.GameObjects.Text;
@@ -227,9 +246,13 @@ export class GameScene extends Phaser.Scene {
     this.worldCam.ignore(this.pools.getVfxSprites());
     this.actionCam.ignore(this.pools.getCraterSprites());
 
-    // 4. Graphics layers for telegraphs, hoist rings, Rescue SOS indicators & DevMenu overlays
+    // 4. Graphics layers for telegraphs, hoist rings, Rescue SOS indicators, nuclear blasts & DevMenu overlays
     this.telegraphGfx = this.add.graphics().setDepth(DEPTH.TELEGRAPHS);
     this.worldCam.ignore(this.telegraphGfx);
+
+    this.nukeBlasts = [];
+    this.bombBlastGfx = this.add.graphics().setDepth(DEPTH.VFX_PARTICLES + 2);
+    this.worldCam.ignore(this.bombBlastGfx);
 
     this.sosArrowText = createCrispText(this, GAME_WIDTH / 2, 74, L('▼ SOS ALLY NEEDS RESCUE', '▼ SOS 友军待救'), {
       fontFamily: 'sans-serif',
@@ -752,48 +775,277 @@ export class GameScene extends Phaser.Scene {
     if (this.paused || this.merchantActive || !this.player.alive) return;
     if (!this.player.consumeBomb()) return;
 
-    this.actionCam.shake(260, 0.016);
-    this.worldCam.shake(260, 0.016);
-    this.hitstopTimer = 0.045;
+    const startX = this.player.x;
+    const startY = this.player.y - 26;
+    const targetX = Phaser.Math.Clamp(this.player.x, 76, GAME_WIDTH - 76);
+    const targetY = Phaser.Math.Clamp(this.player.y - 165, 190, GAME_HEIGHT - 220);
 
-    for (const b of this.pools.enemyBullets) {
-      if (b.active) {
-        this.pools.spawnSpark(b.x, b.y, false);
-        b.deactivate();
-      }
-    }
-    for (const e of this.pools.enemies) {
-      if (!e.active) continue;
-      const res = e.takeDamage(180, true);
-      if (res.killed) {
-        this.handleEnemyKilled(e.x, e.y, e.isGround, e.starDrop, e.formationId, e.archetype);
-      }
-    }
-    if (this.boss.active) {
-      if (this.boss.hullExposed) {
-        const res = this.boss.damageHull(260);
-        this.pools.spawnExplosion(this.boss.x, this.boss.y, true);
-        if (res.bossDefeated) {
-          this.handleBossDefeated();
-        }
-      } else {
-        for (const p of this.boss.parts) {
-          if (p.destroyed) continue;
-          const pos = this.boss.getPartWorldPos(p);
-          const res = this.boss.damagePart(p, 120, true);
-          this.pools.spawnExplosion(pos.x, pos.y, false);
-          if (res.phase2Started) {
-            this.handleBossPhase2Started();
-            break;
-          }
-          if (res.bossDefeated) {
-            this.handleBossDefeated();
-            break;
-          }
-        }
-      }
-    }
+    this.nukeBlasts.push({
+      phase: 'falling',
+      startX,
+      startY,
+      targetX,
+      targetY,
+      age: 0,
+      fallDuration: 0.42,
+      blastDuration: 3.0,
+      radius: 0,
+      maxRadius: 820,
+      smokeAccum: 0,
+      hitEnemies: new Set<Enemy>(),
+      hitBossParts: new Set<string>(),
+      hitBossHull: false,
+    });
+
+    audioManager.playBombDrop();
     this.emitHud();
+  }
+
+  private updateNukeBlasts(dtSec: number): void {
+    this.bombBlastGfx.clear();
+    if (this.nukeBlasts.length === 0) return;
+
+    const bombLvl = saveManager.get().upgrades.megaBomb;
+    const enemyDmg = 220 + bombLvl * 35;
+    const bossPartDmg = 135 + bombLvl * 20;
+    const bossHullDmg = 300 + bombLvl * 45;
+
+    for (let i = this.nukeBlasts.length - 1; i >= 0; i--) {
+      const b = this.nukeBlasts[i];
+      b.age += dtSec;
+
+      if (b.phase === 'falling') {
+        const t = Phaser.Math.Clamp(b.age / b.fallDuration, 0, 1);
+        const arcT = 1 - (1 - t) * (1 - t);
+        const cx = Phaser.Math.Linear(b.startX, b.targetX, t);
+        const cy = Phaser.Math.Linear(b.startY, b.targetY, arcT);
+        const scale = Phaser.Math.Linear(1.5, 0.46, t);
+
+        // Converging ground shadow & tightening drop reticle
+        const shX = cx + (1 - t) * 26;
+        const shY = cy + (1 - t) * 32;
+        this.bombBlastGfx.fillStyle(0x000000, 0.22 + t * 0.32);
+        this.bombBlastGfx.fillEllipse(shX, shY, 20 * scale, 10 * scale);
+
+        const retR = Phaser.Math.Linear(48, 12, t);
+        this.bombBlastGfx.lineStyle(2, 0xffd166, 0.25 + t * 0.55);
+        this.bombBlastGfx.strokeCircle(b.targetX, b.targetY, retR);
+
+        // Falling WWI aerial bomb body (shrinking as it plummets toward the ground)
+        this.bombBlastGfx.fillStyle(0x2b2d30, 1);
+        this.bombBlastGfx.fillEllipse(cx, cy, 13 * scale, 26 * scale);
+        this.bombBlastGfx.fillStyle(0xd62828, 1);
+        this.bombBlastGfx.fillRect(cx - 5 * scale, cy - 10 * scale, 10 * scale, 5 * scale);
+        this.bombBlastGfx.fillStyle(0xffd166, 1);
+        this.bombBlastGfx.fillTriangle(
+          cx - 4 * scale,
+          cy - 11 * scale,
+          cx + 4 * scale,
+          cy - 11 * scale,
+          cx,
+          cy - 18 * scale
+        );
+        // Tail fins
+        this.bombBlastGfx.fillStyle(0xb5b8bd, 0.95);
+        this.bombBlastGfx.fillRect(cx - 8 * scale, cy + 8 * scale, 16 * scale, 4 * scale);
+
+        if (b.age >= b.fallDuration) {
+          b.phase = 'detonating';
+          b.age = 0;
+          b.radius = 28;
+          audioManager.playNukeDetonation();
+          this.hitstopTimer = 0.055;
+          this.actionCam.shake(760, 0.024);
+          this.worldCam.shake(760, 0.024);
+          this.triggerLightFlash(b.targetX, b.targetY, 640, 0xfff3c4, 1.45);
+          if (
+            this.stageDef.biome === 'city_marne' ||
+            this.stageDef.biome === 'city_london' ||
+            this.stageDef.biome === 'volcano'
+          ) {
+            this.pools.spawnCrater(b.targetX, b.targetY);
+          }
+        }
+        continue;
+      }
+
+      // Phase 2: 3.0s Top-Down Aerial Nuclear Detonation
+      const p = Phaser.Math.Clamp(b.age / b.blastDuration, 0, 1);
+      const expandP = Math.min(1, b.age / 1.45);
+      b.radius = 28 + (b.maxRadius - 28) * (1 - Math.pow(1 - expandP, 2.2));
+      const cx = b.targetX;
+      const cy = b.targetY;
+
+      // 2a. Expanding shockwave front destroys enemy bullets, enemies, and Boss parts as it sweeps over them
+      if (b.age < 2.2) {
+        const rSq = b.radius * b.radius;
+        for (const eb of this.pools.enemyBullets) {
+          if (!eb.active) continue;
+          const dx = eb.x - cx;
+          const dy = eb.y - cy;
+          if (dx * dx + dy * dy <= rSq) {
+            this.pools.spawnSpark(eb.x, eb.y, false);
+            eb.deactivate();
+          }
+        }
+
+        let anyHudChange = false;
+        for (const e of this.pools.enemies) {
+          if (!e.active || b.hitEnemies.has(e)) continue;
+          const dx = e.x - cx;
+          const dy = e.y - cy;
+          const hitR = b.radius + e.hitRadius;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            b.hitEnemies.add(e);
+            const res = e.takeDamage(enemyDmg, true);
+            this.pools.spawnSpark(e.x, e.y, false);
+            if (res.killed) {
+              this.handleEnemyKilled(e.x, e.y, e.isGround, e.starDrop, e.formationId, e.archetype);
+            } else {
+              this.pools.spawnExplosion(e.x, e.y, false);
+            }
+            anyHudChange = true;
+          }
+        }
+
+        if (this.boss.active) {
+          if (this.boss.hullExposed) {
+            if (!b.hitBossHull) {
+              const dx = this.boss.x - cx;
+              const dy = this.boss.y - cy;
+              const hitR = b.radius + this.boss.hullHitRadius;
+              if (dx * dx + dy * dy <= hitR * hitR) {
+                b.hitBossHull = true;
+                const res = this.boss.damageHull(bossHullDmg, this.boss.x, this.boss.y);
+                this.pools.spawnExplosion(this.boss.x, this.boss.y, true);
+                for (let k = 0; k < 4; k++) {
+                  this.pools.spawnHullDebris(
+                    this.boss.x + (Math.random() - 0.5) * 120,
+                    this.boss.y + (Math.random() - 0.5) * 50
+                  );
+                }
+                if (res.bossDefeated) {
+                  this.handleBossDefeated();
+                }
+                anyHudChange = true;
+              }
+            }
+          } else {
+            for (const part of this.boss.parts) {
+              if (part.destroyed || b.hitBossParts.has(part.id)) continue;
+              const pos = this.boss.getPartWorldPos(part);
+              const dx = pos.x - cx;
+              const dy = pos.y - cy;
+              const hitR = b.radius + part.hitRadius;
+              if (dx * dx + dy * dy <= hitR * hitR) {
+                b.hitBossParts.add(part.id);
+                const res = this.boss.damagePart(part, bossPartDmg, true);
+                this.pools.spawnExplosion(pos.x, pos.y, true);
+                anyHudChange = true;
+                if (res.phase2Started) {
+                  this.handleBossPhase2Started();
+                  break;
+                }
+                if (res.bossDefeated) {
+                  this.handleBossDefeated();
+                  break;
+                }
+              }
+            }
+          }
+        }
+        if (anyHudChange) this.emitHud();
+      }
+
+      // 2b. Spawn trailing watercolor smoke plumes around the mushroom cap rim
+      b.smokeAccum += dtSec;
+      const coreR = 36 + 198 * (1 - Math.pow(1 - p, 2.3));
+      if (b.smokeAccum >= 0.085 && p < 0.78) {
+        b.smokeAccum = 0;
+        for (let k = 0; k < 2; k++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = coreR * (0.72 + Math.random() * 0.35);
+          this.pools.spawnSmoke(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, p > 0.35, true);
+        }
+      }
+
+      // 2c. Render Top-Down Nuclear Blast Visuals (3.0s)
+      const fadeOut = p > 0.62 ? 1 - (p - 0.62) / 0.38 : 1;
+
+      // (1) Outer Supersonic Mach Shockwave Ring (0.0s -> 1.85s)
+      if (b.age < 1.85) {
+        const ringAlpha = Math.max(0, 1 - b.age / 1.85);
+        // Translucent thermal pressure halo behind shock front
+        this.bombBlastGfx.lineStyle(Math.max(4, 34 * ringAlpha), 0xfff3d1, 0.22 * ringAlpha);
+        this.bombBlastGfx.strokeCircle(cx, cy, Math.max(8, b.radius - 14));
+        // Razor-bright incandescent outer shock rim
+        this.bombBlastGfx.lineStyle(Math.max(2, 9 * ringAlpha), 0xffffff, 0.92 * ringAlpha);
+        this.bombBlastGfx.strokeCircle(cx, cy, b.radius);
+        // Secondary fiery trailing shock ring
+        if (b.age > 0.14) {
+          const r2 = b.radius * 0.68;
+          this.bombBlastGfx.lineStyle(Math.max(2, 10 * ringAlpha), 0xff8c24, 0.55 * ringAlpha);
+          this.bombBlastGfx.strokeCircle(cx, cy, r2);
+        }
+      }
+
+      // (2) Outer Billowing Dark Ash / Smoke Skirt (top-down mushroom rim)
+      if (p > 0.16) {
+        const skirtAlpha = Math.min(1, (p - 0.16) / 0.24) * 0.72 * fadeOut;
+        const lobes = 10;
+        for (let l = 0; l < lobes; l++) {
+          const ang = (l / lobes) * Math.PI * 2 + b.age * 0.25;
+          const wobble = Math.sin(b.age * 3.1 + l * 1.7) * 10;
+          const lx = cx + Math.cos(ang) * (coreR * 0.84 + wobble);
+          const ly = cy + Math.sin(ang) * (coreR * 0.84 + wobble);
+          const lr = coreR * (0.44 + 0.08 * Math.sin(l * 2.3 + b.age * 2));
+          this.bombBlastGfx.fillStyle(0x231b18, skirtAlpha);
+          this.bombBlastGfx.fillCircle(lx, ly, lr);
+          // Ember-lit inner rim
+          this.bombBlastGfx.fillStyle(0x9d2a12, skirtAlpha * 0.55);
+          this.bombBlastGfx.fillCircle(lx * 0.9 + cx * 0.1, ly * 0.9 + cy * 0.1, lr * 0.72);
+        }
+      }
+
+      // (3) Churning Incandescent Mushroom Cloud Crown (white-gold -> fiery orange -> crimson ember)
+      const crownColor =
+        p < 0.22 ? 0xfff4bd : p < 0.48 ? 0xff9f1c : p < 0.72 ? 0xe85d04 : 0x9d1717;
+      const crownAlpha = (p < 0.55 ? 0.88 : 0.88 * fadeOut);
+      const fireLobes = 8;
+      for (let l = 0; l < fireLobes; l++) {
+        const ang = (l / fireLobes) * Math.PI * 2 - b.age * 0.35;
+        const dist = coreR * (0.42 + 0.1 * Math.sin(b.age * 4 + l * 1.9));
+        const lx = cx + Math.cos(ang) * dist;
+        const ly = cy + Math.sin(ang) * dist;
+        this.bombBlastGfx.fillStyle(crownColor, crownAlpha * 0.75);
+        this.bombBlastGfx.fillCircle(lx, ly, coreR * 0.46);
+      }
+
+      // (4) Blinding White-Hot Plasma Core Eye (top-down center of nuke)
+      const hotAlpha = Math.max(0, 1 - p * 1.15);
+      if (hotAlpha > 0.02) {
+        this.bombBlastGfx.fillStyle(0xffd166, hotAlpha * 0.85);
+        this.bombBlastGfx.fillCircle(cx, cy, coreR * 0.62);
+        this.bombBlastGfx.fillStyle(0xffffff, hotAlpha * 0.96);
+        this.bombBlastGfx.fillCircle(cx, cy, coreR * 0.42);
+      } else {
+        // Cooling ember fissures inside the mushroom cap (1.8s -> 3.0s)
+        this.bombBlastGfx.fillStyle(0xff6b1a, 0.38 * fadeOut);
+        this.bombBlastGfx.fillCircle(cx, cy, coreR * 0.36);
+      }
+
+      // (5) Blinding Initial Nuclear Flash illuminating the entire battlefield (0.0s -> 0.58s)
+      if (b.age < 0.58) {
+        const flashP = b.age / 0.58;
+        const flashAlpha = flashP < 0.12 ? (flashP / 0.12) * 0.78 : (1 - (flashP - 0.12) / 0.88) * 0.78;
+        this.bombBlastGfx.fillStyle(0xfffbe6, Math.max(0, flashAlpha));
+        this.bombBlastGfx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+      }
+
+      if (b.age >= b.blastDuration) {
+        this.nukeBlasts.splice(i, 1);
+      }
+    }
   }
 
   private spawnSingleTestEnemy(type: EnemyArchetype): void {
@@ -1878,6 +2130,9 @@ export class GameScene extends Phaser.Scene {
       activeRun.starsCollected += starsGained;
       this.emitHud();
     }
+
+    // 9.5 Update Dropping Aerial Bombs & Expanding 3s Nuclear Blasts
+    this.updateNukeBlasts(dtSec);
 
     // 10. Update Pooled VFX & Craters + Debug Overlays
     this.pools.updateVfxAndCraters(dtSec, this.terrainScrollSpeed);

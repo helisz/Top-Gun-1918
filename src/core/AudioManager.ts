@@ -177,6 +177,69 @@ class AudioManagerImpl {
     noise.start(t);
   }
 
+  public playBombDrop(): void {
+    if (!this.ctx || !this.lowPass || this.muted) return;
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(980, t);
+    osc.frequency.exponentialRampToValueAtTime(240, t + 0.42);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.18, t + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.43);
+    osc.connect(gain);
+    gain.connect(this.lowPass);
+    osc.start(t);
+    osc.stop(t + 0.44);
+  }
+
+  public playNukeDetonation(): void {
+    if (!this.ctx || !this.lowPass || this.muted) return;
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    const t = this.ctx.currentTime;
+
+    // 1. Sub-bass shockwave thump
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(125, t);
+    sub.frequency.exponentialRampToValueAtTime(26, t + 1.15);
+    subGain.gain.setValueAtTime(0.75, t);
+    subGain.gain.exponentialRampToValueAtTime(0.001, t + 1.35);
+    sub.connect(subGain);
+    subGain.connect(this.lowPass);
+    sub.start(t);
+    sub.stop(t + 1.38);
+
+    // 2. Rolling 2.3s atmospheric nuclear roar
+    const duration = 2.3;
+    const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const env = Math.pow(1 - i / bufferSize, 1.35);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1350, t);
+    filter.frequency.exponentialRampToValueAtTime(110, t + duration);
+
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.68, t);
+    nGain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.lowPass);
+    noise.start(t);
+  }
+
   public playStarPickup(): void {
     if (!this.ctx || !this.lowPass || this.muted) return;
     if (this.ctx.state === 'suspended') {
