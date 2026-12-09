@@ -19,10 +19,18 @@ export interface HudSnapshot {
   wingmanMax?: number;
   combo: number;
   phase: number; // 1..5
+  phaseStatusText?: string; // e.g. "P1 · 波次 4/10" or "P1 · 剩余 3 敌"
   bossName?: string;
   bossHpRatio?: number; // 0..1 when boss active
   bossPartsAlive?: number;
   bossPartsTotal?: number;
+}
+
+export interface SplashEventPayload {
+  title: string;
+  subtitle?: string;
+  tone: 'start' | 'complete' | 'gameover';
+  durationMs?: number;
 }
 
 export interface MerchantSnapshot {
@@ -62,6 +70,11 @@ export class HudScene extends Phaser.Scene {
 
   private bannerGroup!: Phaser.GameObjects.Container;
   private bannerText!: Phaser.GameObjects.Text;
+
+  private splashGroup!: Phaser.GameObjects.Container;
+  private splashBg!: Phaser.GameObjects.Graphics;
+  private splashTitle!: Phaser.GameObjects.Text;
+  private splashSub!: Phaser.GameObjects.Text;
 
   private phaseBadgeText!: Phaser.GameObjects.Text;
   private bossBarGroup!: Phaser.GameObjects.Container;
@@ -154,8 +167,8 @@ export class HudScene extends Phaser.Scene {
     // Live Buff Countdown Bars (stacked dynamically below Star pill)
     this.buildBuffBars();
 
-    // Top-center: Riveted 5-Phase Pill OR Boss HP Gauge + Multi-Part Pips
-    const phasePill = createBrassPill(this, GAME_WIDTH / 2, topY + 14, 126, 26, 'PHASE 1 / 5', '#f4e4c1', '13px');
+    // Top-center: Riveted 5-Phase / Wave Progress Pill OR Boss HP Gauge + Multi-Part Pips
+    const phasePill = createBrassPill(this, GAME_WIDTH / 2, topY + 14, 158, 26, 'P1 · 波次 1/10', '#f4e4c1', '12px');
     this.phaseBadgeText = phasePill.label;
 
     this.bossBarGroup = this.add.container(0, 0).setVisible(false);
@@ -207,7 +220,7 @@ export class HudScene extends Phaser.Scene {
       strokeThickness: 4,
     }).setOrigin(1, 0);
 
-    // Ribbon-backed Announcement Banner
+    // Ribbon-backed Announcement Banner (for pickups / formation clear)
     this.bannerGroup = this.add.container(GAME_WIDTH / 2, 232).setAlpha(0);
     const bannerBg = this.add.graphics();
     bannerBg.fillStyle(0x16120e, 0.84);
@@ -216,7 +229,7 @@ export class HudScene extends Phaser.Scene {
     bannerBg.strokeRoundedRect(-210, -21, 420, 42, 8);
     this.bannerText = createCrispText(this, 0, 0, '', {
       fontFamily: 'sans-serif',
-      fontSize: '19px',
+      fontSize: '18px',
       fontStyle: 'bold',
       color: '#ffd166',
       stroke: '#141210',
@@ -224,6 +237,29 @@ export class HudScene extends Phaser.Scene {
       align: 'center',
     }).setOrigin(0.5);
     this.bannerGroup.add([bannerBg, this.bannerText]);
+
+    // Big Dramatic Center-Screen Title Splash (PHASE X START / PHASE X COMPLETED! / GAME OVER)
+    this.splashGroup = this.add.container(GAME_WIDTH / 2, Math.round(GAME_HEIGHT * 0.42)).setDepth(45).setAlpha(0);
+    this.splashBg = this.add.graphics();
+    this.splashTitle = createCrispText(this, 0, -10, '', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '36px',
+      fontStyle: 'bold',
+      color: '#ffd166',
+      stroke: '#141210',
+      strokeThickness: 7,
+      align: 'center',
+    }).setOrigin(0.5);
+    this.splashSub = createCrispText(this, 0, 26, '', {
+      fontFamily: 'sans-serif',
+      fontSize: '15px',
+      fontStyle: 'bold',
+      color: '#f4e4c1',
+      stroke: '#141210',
+      strokeThickness: 4,
+      align: 'center',
+    }).setOrigin(0.5);
+    this.splashGroup.add([this.splashBg, this.splashTitle, this.splashSub]);
 
     // Always-visible Brass Tactical Skill Medallions (Shield left, Bomb right)
     this.buildSkillMedallions(bottomY);
@@ -249,6 +285,7 @@ export class HudScene extends Phaser.Scene {
     this.game.events.on('hud:update', this.onHudUpdate, this);
     this.game.events.on('hud:slowmo', this.onSlowMo, this);
     this.game.events.on('hud:banner', this.onBanner, this);
+    this.game.events.on('hud:splash', this.onSplash, this);
     this.game.events.on('hud:pause', this.onPause, this);
     this.game.events.on('hud:gameover', this.onGameOver, this);
     this.game.events.on('hud:merchant', this.onMerchantOpen, this);
@@ -259,6 +296,7 @@ export class HudScene extends Phaser.Scene {
       this.game.events.off('hud:update', this.onHudUpdate, this);
       this.game.events.off('hud:slowmo', this.onSlowMo, this);
       this.game.events.off('hud:banner', this.onBanner, this);
+      this.game.events.off('hud:splash', this.onSplash, this);
       this.game.events.off('hud:pause', this.onPause, this);
       this.game.events.off('hud:gameover', this.onGameOver, this);
       this.game.events.off('hud:merchant', this.onMerchantOpen, this);
@@ -714,7 +752,7 @@ export class HudScene extends Phaser.Scene {
     } else {
       this.bossBarGroup.setVisible(false);
       this.phaseBadgeText.parentContainer?.setVisible(true);
-      this.phaseBadgeText.setText(`PHASE ${data.phase} / 5`);
+      this.phaseBadgeText.setText(data.phaseStatusText ?? `PHASE ${data.phase} / 5`);
     }
 
     this.lowHpActive = data.hp > 0 && ratio <= 0.3;
@@ -741,6 +779,48 @@ export class HudScene extends Phaser.Scene {
       alpha: 0,
       duration: 1350,
       ease: 'Cubic.easeOut',
+    });
+  }
+
+  private onSplash(payload: SplashEventPayload): void {
+    this.tweens.killTweensOf(this.splashGroup);
+    const borderColor =
+      payload.tone === 'complete' ? 0x74c69d : payload.tone === 'gameover' ? 0xe63946 : 0xffb703;
+    const titleColor =
+      payload.tone === 'complete' ? '#95d5b2' : payload.tone === 'gameover' ? '#ff595e' : '#ffd166';
+    const bgColor = payload.tone === 'gameover' ? 0x240a0a : 0x17130e;
+
+    this.splashBg.clear();
+    this.splashBg.fillStyle(bgColor, 0.88);
+    this.splashBg.fillRoundedRect(-248, -48, 496, 98, 12);
+    this.splashBg.lineStyle(3, borderColor, 0.96);
+    this.splashBg.strokeRoundedRect(-248, -48, 496, 98, 12);
+
+    this.splashTitle.setText(payload.title).setColor(titleColor);
+    this.splashSub.setText(payload.subtitle ?? '');
+
+    const holdMs = payload.durationMs ?? 1200;
+    this.splashGroup
+      .setPosition(GAME_WIDTH / 2, Math.round(GAME_HEIGHT * 0.42))
+      .setScale(0.84)
+      .setAlpha(0);
+
+    this.tweens.add({
+      targets: this.splashGroup,
+      scale: 1.0,
+      alpha: 1,
+      duration: 220,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: this.splashGroup,
+          alpha: 0,
+          y: Math.round(GAME_HEIGHT * 0.39),
+          delay: holdMs,
+          duration: 340,
+          ease: 'Cubic.easeIn',
+        });
+      },
     });
   }
 

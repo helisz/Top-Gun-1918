@@ -61,9 +61,9 @@ export class GameScene extends Phaser.Scene {
   private phaseTransitioning = false;
   private hitstopTimer = 0;
 
-  private phaseTimer = 20;
+  private wavesSpawned = 0;
+  private totalWavesInPhase = 10;
   private waveTimer = 1.0;
-  private waveIndex = 0;
   private rescueSpawnedInPhase = false;
   private nextFormationId = 1;
   private formationRemaining = new Map<number, number>();
@@ -439,9 +439,9 @@ export class GameScene extends Phaser.Scene {
     }
 
     const phaseCfg = this.stageDef.phases[activeRun.currentPhase - 1] ?? this.stageDef.phases[0];
-    this.phaseTimer = phaseCfg.durationSec;
-    this.waveTimer = 0.75;
-    this.waveIndex = 0;
+    this.wavesSpawned = 0;
+    this.totalWavesInPhase = phaseCfg.totalWaves;
+    this.waveTimer = 1.1;
     this.rescueSpawnedInPhase = false;
     this.formationRemaining.clear();
     this.phaseTransitioning = false;
@@ -455,7 +455,20 @@ export class GameScene extends Phaser.Scene {
       audioManager.setBgmMode('off');
     }
 
-    this.game.events.emit('hud:banner', `PHASE ${phaseCfg.phase} · ${phaseCfg.title}`);
+    const startSub =
+      phaseCfg.kind === 'boss'
+        ? `${phaseCfg.title} · 摧毁全部部件`
+        : phaseCfg.kind === 'bonus_supply'
+          ? `${phaseCfg.title} · 拦截全部补给编队`
+          : phaseCfg.kind === 'merchant'
+            ? `${phaseCfg.title} · 休整补给`
+            : `${phaseCfg.title} · 歼灭全部 ${phaseCfg.totalWaves} 波敌军`;
+    this.game.events.emit('hud:splash', {
+      title: `PHASE ${phaseCfg.phase} START`,
+      subtitle: startSub,
+      tone: 'start',
+      durationMs: 1150,
+    });
 
     if (phaseCfg.kind === 'merchant') {
       this.merchantActive = true;
@@ -542,10 +555,10 @@ export class GameScene extends Phaser.Scene {
 
   private handleMerchantDone(): void {
     this.merchantActive = false;
-    this.transitionToNextPhase();
+    this.transitionToNextPhase(false);
   }
 
-  private transitionToNextPhase(): void {
+  private transitionToNextPhase(showCompletedSplash = true): void {
     if (this.phaseTransitioning) return;
     this.phaseTransitioning = true;
     activeRun.carryHpRatio = Phaser.Math.Clamp(this.player.hp / this.player.maxHp, 0.25, 1.0);
@@ -553,8 +566,23 @@ export class GameScene extends Phaser.Scene {
     const from = activeRun.currentPhase;
     const to = from + 1;
     audioManager.setSlowMoFilter(false);
-    this.scene.stop('HudScene');
-    this.scene.start('PhaseMapScene', { fromPhase: from, toPhase: to });
+
+    if (showCompletedSplash) {
+      audioManager.playSkill();
+      this.game.events.emit('hud:splash', {
+        title: `PHASE ${from} COMPLETED!`,
+        subtitle: '全部敌军已肃清 · 准备推进下一战区',
+        tone: 'complete',
+        durationMs: 1300,
+      });
+      this.time.delayedCall(1650, () => {
+        this.scene.stop('HudScene');
+        this.scene.start('PhaseMapScene', { fromPhase: from, toPhase: to });
+      });
+    } else {
+      this.scene.stop('HudScene');
+      this.scene.start('PhaseMapScene', { fromPhase: from, toPhase: to });
+    }
   }
 
   private completeStageVictory(): void {
@@ -708,82 +736,280 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private spawnEnemyTracked(
+    type: EnemyArchetype,
+    x: number,
+    y: number,
+    fid: number,
+    hpMult: number,
+    bulletSpeedMult: number
+  ): void {
+    const cx = Phaser.Math.Clamp(x, 42, GAME_WIDTH - 42);
+    if (this.pools.spawnEnemy(type, cx, y, fid, hpMult, bulletSpeedMult)) {
+      activeRun.enemiesSpawned++;
+    }
+  }
+
+  private spawnFokkerFormation(
+    shape: 'v' | 'diag_l' | 'diag_r' | 'pincer',
+    count: number,
+    hpMult: number,
+    spdMult: number
+  ): void {
+    const fid = this.nextFormationId++;
+    this.formationRemaining.set(fid, count);
+    const center = 110 + Math.random() * (GAME_WIDTH - 220);
+    for (let i = 0; i < count; i++) {
+      let x = center;
+      let y = -30 - i * 42;
+      if (shape === 'v') {
+        const offset = i - Math.floor(count / 2);
+        x = center + offset * 48;
+        y = -30 - Math.abs(offset) * 38;
+      } else if (shape === 'diag_l') {
+        x = 75 + i * 62;
+        y = -30 - i * 38;
+      } else if (shape === 'diag_r') {
+        x = GAME_WIDTH - 75 - i * 62;
+        y = -30 - i * 38;
+      } else {
+        // pincer: split left & right wings
+        const leftSide = i % 2 === 0;
+        const rank = Math.floor(i / 2);
+        x = leftSide ? 85 + rank * 38 : GAME_WIDTH - 85 - rank * 38;
+        y = -30 - rank * 48;
+      }
+      this.spawnEnemyTracked('fokker', x, y, fid, hpMult, spdMult);
+    }
+  }
+
   private updatePhaseWaves(dtSec: number): void {
     const phaseCfg = this.stageDef.phases[activeRun.currentPhase - 1];
     if (!phaseCfg || phaseCfg.kind === 'merchant' || phaseCfg.kind === 'boss') return;
 
-    this.phaseTimer -= dtSec;
     const diff = DIFFICULTY_MULT[activeRun.difficulty];
+    const isPhase3 = activeRun.currentPhase >= 3;
 
     // Spawn 1 rescue pilot mid-way through Phase 1 or Phase 3
-    if (phaseCfg.kind === 'combat' && !this.rescueSpawnedInPhase && this.phaseTimer < phaseCfg.durationSec * 0.55) {
+    if (
+      phaseCfg.kind === 'combat' &&
+      !this.rescueSpawnedInPhase &&
+      this.wavesSpawned >= Math.floor(this.totalWavesInPhase * 0.45)
+    ) {
       this.rescueSpawnedInPhase = true;
       if (this.pools.spawnRescue(110 + Math.random() * (GAME_WIDTH - 220), -30)) {
         activeRun.rescuesSpawned++;
       }
     }
 
-    if (this.phaseTimer > 0) {
+    if (this.wavesSpawned < this.totalWavesInPhase) {
       this.waveTimer -= dtSec;
       if (this.waveTimer <= 0) {
-        this.waveIndex++;
+        this.wavesSpawned++;
         if (phaseCfg.kind === 'bonus_supply') {
-          // Bonus supply transports dropping lots of stars + power-ups
-          this.pools.spawnEnemy('supply', 100 + Math.random() * (GAME_WIDTH - 200), -40, 0, 1.0, 1.0);
-          if (this.waveIndex % 2 === 0) {
-            this.pools.spawnPowerUp(120 + Math.random() * (GAME_WIDTH - 240), -30, this.waveIndex % 4 === 0 ? 'repair' : 'overdrive');
+          // Dense golden supply convoys + guaranteed tactical power-ups
+          const count = this.wavesSpawned % 2 === 0 ? 2 : 1;
+          for (let i = 0; i < count; i++) {
+            const sx = count === 2 ? (i === 0 ? 150 : GAME_WIDTH - 150) : 110 + Math.random() * (GAME_WIDTH - 220);
+            this.spawnEnemyTracked('supply', sx, -40 - i * 55, 0, 1.0, 1.0);
           }
-          this.waveTimer = 2.1;
+          if (this.wavesSpawned % 2 === 0) {
+            const pKind = this.wavesSpawned === 4 ? 'wingman' : this.wavesSpawned === 6 ? 'repair' : 'overdrive';
+            this.pools.spawnPowerUp(120 + Math.random() * (GAME_WIDTH - 240), -30, pKind);
+          }
+          this.waveTimer = 2.2;
         } else {
-          // Combat wave mix tailored to biome
-          const pat = this.waveIndex % 3;
-          if (pat === 1) {
-            const fid = this.nextFormationId++;
-            this.formationRemaining.set(fid, 5);
-            const cx = 120 + Math.random() * (GAME_WIDTH - 240);
-            for (let i = 0; i < 5; i++) {
-              if (this.pools.spawnEnemy('fokker', cx + (i - 2) * 40, -30 - i * 44, fid, diff.hpMult, diff.bulletSpeedMult)) {
-                activeRun.enemiesSpawned++;
-              }
-            }
-            this.waveTimer = 3.8;
-          } else if (pat === 2) {
-            if (this.pools.spawnEnemy('albatros', 130, -40, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
-            if (this.pools.spawnEnemy('albatros', GAME_WIDTH - 130, -90, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
-            const groundType: EnemyArchetype = this.stageDef.hasNaval ? 'uboot' : 'flak';
-            if (this.pools.spawnEnemy(groundType, GAME_WIDTH / 2 + (Math.random() - 0.5) * 160, -45, 0, diff.hpMult, diff.bulletSpeedMult)) {
-              activeRun.enemiesSpawned++;
-            }
-            this.waveTimer = 4.5;
-          } else {
-            if (this.stageDef.biome === 'desert' || this.stageDef.biome === 'city_marne') {
-              // 3-car Armored Train convoy rolling along central rails
-              for (let c = 0; c < 3; c++) {
-                if (this.pools.spawnEnemy('train_car', GAME_WIDTH / 2, -40 - c * 66, 0, diff.hpMult, diff.bulletSpeedMult)) {
-                  activeRun.enemiesSpawned++;
-                }
-              }
-            } else {
-              const groundType: EnemyArchetype = this.stageDef.hasNaval ? 'destroyer' : 'flak';
-              if (this.pools.spawnEnemy(groundType, 120, -40, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
-              if (this.pools.spawnEnemy(groundType, GAME_WIDTH - 120, -110, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
-            }
-
-            if (this.stageDef.biome === 'city_marne' || this.stageDef.biome === 'city_london') {
-              // City Barrage Balloons floating as destructible obstacles
-              if (this.pools.spawnEnemy('balloon', 135, -35, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
-              if (this.pools.spawnEnemy('balloon', GAME_WIDTH - 135, -95, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
-            }
-            this.waveTimer = 4.4;
-          }
+          this.spawnBiomeWave(this.stageDef.biome, this.wavesSpawned, isPhase3, diff.hpMult, diff.bulletSpeedMult);
         }
+        this.emitHud();
       }
     } else {
-      // Wait for active enemies to clear or scroll off, then advance to PhaseMapScene
+      // Strict completion: ALL spawned enemies must be destroyed/cleared before Phase Completed!
       const anyActive = this.pools.enemies.some((e) => e.active);
-      if (!anyActive || this.phaseTimer < -4.0) {
-        this.transitionToNextPhase();
+      if (!anyActive) {
+        this.transitionToNextPhase(true);
       }
+    }
+  }
+
+  private spawnBiomeWave(
+    biome: StageDef['biome'],
+    w: number,
+    isPhase3: boolean,
+    hpMult: number,
+    spdMult: number
+  ): void {
+    const extra = isPhase3 ? 1 : 0;
+    const mod = w % 4;
+
+    if (biome === 'wetland') {
+      // Flanders Trenches: V-wing Fokkers + staggered trench Flak 88s + Albatros snipers
+      if (mod === 1) {
+        this.spawnFokkerFormation('v', 5 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', 95, -45, 0, hpMult, spdMult);
+      } else if (mod === 2) {
+        this.spawnFokkerFormation('diag_l', 4 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH - 110, -40, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH - 190, -95, 0, hpMult, spdMult);
+      } else if (mod === 3) {
+        this.spawnEnemyTracked('flak', 110, -40, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH - 110, -95, 0, hpMult, spdMult);
+        this.spawnFokkerFormation('pincer', 4 + extra * 2, hpMult, spdMult);
+      } else {
+        this.spawnFokkerFormation('diag_r', 5 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', 120, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH / 2, -65, 0, hpMult, spdMult);
+      }
+      this.waveTimer = isPhase3 ? 2.5 : 2.8;
+    } else if (biome === 'ocean') {
+      // Strait of Dover: U-Boot wolfpacks + naval Destroyer convoys + coastal patrols
+      if (mod === 1) {
+        this.spawnEnemyTracked('destroyer', 120, -50, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('destroyer', GAME_WIDTH - 120, -110, 0, hpMult, spdMult);
+        this.spawnFokkerFormation('v', 4 + extra, hpMult, spdMult);
+      } else if (mod === 2) {
+        this.spawnEnemyTracked('uboot', 150, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('uboot', GAME_WIDTH - 150, -105, 0, hpMult, spdMult);
+        if (isPhase3) this.spawnEnemyTracked('uboot', GAME_WIDTH / 2, -165, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH / 2, -40, 0, hpMult, spdMult);
+      } else if (mod === 3) {
+        this.spawnFokkerFormation('pincer', 6 + extra * 2, hpMult, spdMult);
+        this.spawnEnemyTracked('destroyer', GAME_WIDTH / 2, -55, 0, hpMult, spdMult);
+      } else {
+        this.spawnEnemyTracked('albatros', 110, -40, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH - 110, -40, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('uboot', 120 + Math.random() * (GAME_WIDTH - 240), -55, 0, hpMult, spdMult);
+        this.spawnFokkerFormation('diag_l', 4 + extra, hpMult, spdMult);
+      }
+      this.waveTimer = isPhase3 ? 2.6 : 2.9;
+    } else if (biome === 'city_marne') {
+      // Marne Historic City: Barrage balloon fields + Armored Train + flanking snipers
+      if (mod === 1) {
+        for (let c = 0; c < 3 + extra; c++) {
+          this.spawnEnemyTracked('train_car', GAME_WIDTH / 2, -45 - c * 68, 0, hpMult, spdMult);
+        }
+        this.spawnFokkerFormation('pincer', 4, hpMult, spdMult);
+      } else if (mod === 2) {
+        this.spawnEnemyTracked('balloon', 100, -35, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('balloon', GAME_WIDTH / 2, -85, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('balloon', GAME_WIDTH - 100, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', 140, -50, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH - 140, -100, 0, hpMult, spdMult);
+      } else if (mod === 3) {
+        this.spawnFokkerFormation('v', 5 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', 85, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH - 85, -90, 0, hpMult, spdMult);
+      } else {
+        this.spawnFokkerFormation('diag_r', 5 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('balloon', 160, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('balloon', GAME_WIDTH - 160, -95, 0, hpMult, spdMult);
+      }
+      this.waveTimer = isPhase3 ? 2.5 : 2.8;
+    } else if (biome === 'jungle') {
+      // East African Jungle: River gunboats + rapid diagonal Fokker ambushes + hidden Flaks
+      if (mod === 1) {
+        this.spawnFokkerFormation('diag_l', 5 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('destroyer', GAME_WIDTH * 0.48, -55, 0, hpMult, spdMult);
+      } else if (mod === 2) {
+        this.spawnFokkerFormation('diag_r', 5 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', 95, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH - 95, -95, 0, hpMult, spdMult);
+      } else if (mod === 3) {
+        this.spawnEnemyTracked('uboot', GAME_WIDTH * 0.45, -50, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', 100, -40, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH - 100, -75, 0, hpMult, spdMult);
+        this.spawnFokkerFormation('pincer', 4 + extra * 2, hpMult, spdMult);
+      } else {
+        this.spawnFokkerFormation('v', 6 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('destroyer', GAME_WIDTH * 0.54, -55, 0, hpMult, spdMult);
+      }
+      this.waveTimer = isPhase3 ? 2.4 : 2.7;
+    } else if (biome === 'desert') {
+      // Mesopotamian Desert: Long 4-car Armored Trains + high-speed sniper pairs + desert pincers
+      if (mod === 1) {
+        for (let c = 0; c < 4 + extra; c++) {
+          this.spawnEnemyTracked('train_car', GAME_WIDTH / 2, -45 - c * 68, 0, hpMult, spdMult);
+        }
+        this.spawnEnemyTracked('albatros', 95, -55, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH - 95, -55, 0, hpMult, spdMult);
+      } else if (mod === 2) {
+        this.spawnFokkerFormation('pincer', 6 + extra * 2, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', 110, -45, 0, hpMult, spdMult);
+      } else if (mod === 3) {
+        this.spawnFokkerFormation('diag_l', 5 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH - 110, -55, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH / 2, -45, 0, hpMult, spdMult);
+      } else {
+        this.spawnFokkerFormation('v', 6 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', 120, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH - 120, -90, 0, hpMult, spdMult);
+      }
+      this.waveTimer = isPhase3 ? 2.4 : 2.7;
+    } else if (biome === 'city_london') {
+      // Foggy London Night: Dense 4-balloon walls + searchlight Flak batteries + sniper trios
+      if (mod === 1) {
+        for (let i = 0; i < 4; i++) {
+          this.spawnEnemyTracked('balloon', 80 + i * 126, -35 - (i % 2) * 55, 0, hpMult, spdMult);
+        }
+        this.spawnFokkerFormation('v', 4 + extra, hpMult, spdMult);
+      } else if (mod === 2) {
+        this.spawnEnemyTracked('albatros', 100, -40, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH / 2, -75, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH - 100, -40, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', 135, -50, 0, hpMult, spdMult);
+      } else if (mod === 3) {
+        this.spawnFokkerFormation('pincer', 6 + extra * 2, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH - 135, -50, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('balloon', GAME_WIDTH / 2, -60, 0, hpMult, spdMult);
+      } else {
+        this.spawnFokkerFormation('diag_r', 5 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', 95, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH - 95, -100, 0, hpMult, spdMult);
+      }
+      this.waveTimer = isPhase3 ? 2.5 : 2.8;
+    } else if (biome === 'volcano') {
+      // Apennine Volcano: Twin-flank swarms + heavy ridge Flaks + elite Albatros squadrons
+      if (mod === 1) {
+        this.spawnFokkerFormation('pincer', 6 + extra * 2, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', 85, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH - 85, -45, 0, hpMult, spdMult);
+      } else if (mod === 2) {
+        this.spawnFokkerFormation('diag_l', 5 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', 130, -40, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH - 130, -80, 0, hpMult, spdMult);
+      } else if (mod === 3) {
+        this.spawnFokkerFormation('v', 7 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH / 2, -55, 0, hpMult, spdMult);
+      } else {
+        this.spawnFokkerFormation('diag_r', 5 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH / 2, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', 110, -70, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH - 110, -70, 0, hpMult, spdMult);
+      }
+      this.waveTimer = isPhase3 ? 2.3 : 2.6;
+    } else {
+      // Ruhr Night Industrial Fortress: Everything at peak density!
+      if (mod === 1) {
+        for (let c = 0; c < 4 + extra; c++) {
+          this.spawnEnemyTracked('train_car', GAME_WIDTH / 2, -45 - c * 68, 0, hpMult, spdMult);
+        }
+        this.spawnFokkerFormation('pincer', 6, hpMult, spdMult);
+      } else if (mod === 2) {
+        this.spawnEnemyTracked('flak', 85, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH / 2, -85, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('flak', GAME_WIDTH - 85, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', 140, -45, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH - 140, -45, 0, hpMult, spdMult);
+      } else if (mod === 3) {
+        this.spawnFokkerFormation('v', 7 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('balloon', 110, -50, 0, hpMult, spdMult);
+        this.spawnEnemyTracked('balloon', GAME_WIDTH - 110, -50, 0, hpMult, spdMult);
+      } else {
+        this.spawnFokkerFormation('diag_l', 4 + extra, hpMult, spdMult);
+        this.spawnFokkerFormation('diag_r', 4 + extra, hpMult, spdMult);
+        this.spawnEnemyTracked('albatros', GAME_WIDTH / 2, -45, 0, hpMult, spdMult);
+      }
+      this.waveTimer = isPhase3 ? 2.2 : 2.5;
     }
   }
 
@@ -820,7 +1046,7 @@ export class GameScene extends Phaser.Scene {
         for (let i = 0; i < bonusCount; i++) {
           this.pools.spawnStar(x, y, 2);
         }
-        this.game.events.emit('hud:banner', `FORMATION CLEAR! +${bonusCount} ★`);
+        this.game.events.emit('hud:banner', `编队全灭！+${bonusCount} ★`);
       } else {
         this.formationRemaining.set(formationId, left);
       }
@@ -845,13 +1071,29 @@ export class GameScene extends Phaser.Scene {
     }
     for (const b of this.pools.enemyBullets) b.deactivate();
 
-    this.game.events.emit('hud:banner', 'BOSS DESTROYED!');
-    this.time.delayedCall(1500, () => this.completeStageVictory());
+    this.game.events.emit('hud:splash', {
+      title: 'PHASE 5 COMPLETED!',
+      subtitle: 'BOSS 已击毁 · 战区全面肃清！',
+      tone: 'complete',
+      durationMs: 1400,
+    });
+    this.time.delayedCall(1750, () => this.completeStageVictory());
   }
 
   private emitHud(): void {
     const bossPartsTotal = this.boss.active ? this.boss.parts.length : 0;
     const bossPartsAlive = this.boss.active ? this.boss.parts.filter((p) => !p.destroyed).length : 0;
+
+    let phaseStatusText = `PHASE ${activeRun.currentPhase} / 5`;
+    if (this.totalWavesInPhase > 0 && activeRun.currentPhase !== 5) {
+      if (this.wavesSpawned < this.totalWavesInPhase) {
+        phaseStatusText = `P${activeRun.currentPhase} · 波次 ${Math.max(1, this.wavesSpawned)}/${this.totalWavesInPhase}`;
+      } else {
+        const remaining = this.pools.enemies.filter((e) => e.active).length;
+        phaseStatusText = remaining > 0 ? `P${activeRun.currentPhase} · 剩余 ${remaining} 敌` : `P${activeRun.currentPhase} · 清空!`;
+      }
+    }
+
     this.game.events.emit('hud:update', {
       hp: this.player.hp,
       maxHp: this.player.maxHp,
@@ -868,6 +1110,7 @@ export class GameScene extends Phaser.Scene {
       wingmanMax: 10.0,
       combo: this.combo,
       phase: activeRun.currentPhase,
+      phaseStatusText,
       bossName: this.boss.active ? this.boss.name : undefined,
       bossHpRatio: this.boss.active ? this.boss.getHpRatio() : undefined,
       bossPartsAlive,
@@ -1288,8 +1531,13 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Periodic 10Hz HUD sync when active buff countdowns are ticking
-    if (this.player.shieldTimer > 0 || this.player.overdriveTimer > 0 || this.player.wingmanTimer > 0) {
+    // Periodic 10Hz HUD sync when active buff countdowns or final enemy cleanup are active
+    if (
+      this.player.shieldTimer > 0 ||
+      this.player.overdriveTimer > 0 ||
+      this.player.wingmanTimer > 0 ||
+      (this.totalWavesInPhase > 0 && this.wavesSpawned >= this.totalWavesInPhase && !this.phaseTransitioning)
+    ) {
       this.hudSyncAccum += rawDtSec;
       if (this.hudSyncAccum >= 0.1) {
         this.hudSyncAccum = 0;
@@ -1328,10 +1576,19 @@ export class GameScene extends Phaser.Scene {
       this.worldCam.shake(180, 0.012);
       if (!this.player.alive) {
         this.pools.spawnExplosion(this.player.x, this.player.y, true);
+        this.triggerLightFlash(this.player.x, this.player.y, 320, 0xff4d2e, 0.6);
         audioManager.setSlowMoFilter(false);
-        this.game.events.emit('hud:gameover', {
-          stars: activeRun.starsCollected,
-          phase: activeRun.currentPhase,
+        this.game.events.emit('hud:splash', {
+          title: 'GAME OVER',
+          subtitle: '战机坠毁 · 正在返回战术复盘',
+          tone: 'gameover',
+          durationMs: 950,
+        });
+        this.time.delayedCall(1100, () => {
+          this.game.events.emit('hud:gameover', {
+            stars: activeRun.starsCollected,
+            phase: activeRun.currentPhase,
+          });
         });
       }
     }

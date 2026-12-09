@@ -16,7 +16,8 @@ export interface StagePhaseConfig {
   phase: number; // 1..5
   kind: PhaseKind;
   title: string;
-  durationSec: number; // Used for combat/bonus phases
+  totalWaves: number; // Number of enemy waves to spawn before phase clear check
+  durationSec: number; // Reference duration
 }
 
 export interface StageDef {
@@ -47,11 +48,11 @@ export const DIFFICULTY_MULT: Record<
 
 function makeStandard5Phases(bossTitle: string): StagePhaseConfig[] {
   return [
-    { phase: 1, kind: 'combat', title: '前锋遭遇战', durationSec: 20 },
-    { phase: 2, kind: 'bonus_supply', title: '空投补给奖励关', durationSec: 12 },
-    { phase: 3, kind: 'combat', title: '纵深阵地突破', durationSec: 24 },
-    { phase: 4, kind: 'merchant', title: '战地黑市商人', durationSec: 0 },
-    { phase: 5, kind: 'boss', title: bossTitle, durationSec: 0 },
+    { phase: 1, kind: 'combat', title: '前锋遭遇战', totalWaves: 10, durationSec: 38 },
+    { phase: 2, kind: 'bonus_supply', title: '空投补给奖励关', totalWaves: 7, durationSec: 20 },
+    { phase: 3, kind: 'combat', title: '纵深阵地突破', totalWaves: 12, durationSec: 46 },
+    { phase: 4, kind: 'merchant', title: '战地黑市商人', totalWaves: 0, durationSec: 0 },
+    { phase: 5, kind: 'boss', title: bossTitle, totalWaves: 1, durationSec: 0 },
   ];
 }
 
