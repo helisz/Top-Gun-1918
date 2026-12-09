@@ -33,21 +33,27 @@ export class RescuePickup {
   }
 
   /** Returns 'rescued' | 'missed' | 'active' */
-  public update(dtSec: number, playerX: number, playerY: number, playerAlive: boolean): 'rescued' | 'missed' | 'active' {
+  public update(
+    dtSec: number,
+    playerX: number,
+    playerY: number,
+    playerAlive: boolean,
+    hoistDuration = this.hoistDuration
+  ): 'rescued' | 'missed' | 'active' {
     if (!this.active) return 'active';
     this.age += dtSec;
 
     // Gentle parachute drift
     this.y += 46 * dtSec;
     this.x += Math.sin(this.age * 2.4) * 14 * dtSec;
-    this.sprite.setPosition(this.x, this.y);
+    this.sprite.setPosition(Math.round(this.x), Math.round(this.y));
     this.sprite.setRotation(Math.sin(this.age * 2.4) * 0.14);
 
     if (playerAlive) {
       const dx = playerX - this.x;
       const dy = playerY - this.y;
       if (dx * dx + dy * dy <= this.hoistRadius * this.hoistRadius) {
-        this.hoistProgress = Math.min(1, this.hoistProgress + dtSec / this.hoistDuration);
+        this.hoistProgress = Math.min(1, this.hoistProgress + dtSec / hoistDuration);
         if (this.hoistProgress >= 1) {
           this.deactivate();
           return 'rescued';

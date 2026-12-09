@@ -19,8 +19,8 @@ export class Player {
   public y: number;
   public vx = 0;
 
-  /** Forgiving 10x10 core hitbox radius = 5px */
-  public readonly coreRadius = 5;
+  /** Forgiving 10x10 core hitbox radius = 5px (4px with Baron Camo Ace Card) */
+  public coreRadius = 5;
   public magnetRadius = 115;
 
   public hp = 100;
@@ -37,6 +37,7 @@ export class Player {
   private fireRateMult = 1.0;
   private shieldDuration = 4.5;
   private hasRearGunner = false;
+  private forceArmorPiercing = false;
   private rearGunCooldown = 0;
 
   private fireCooldown = 0;
@@ -86,7 +87,8 @@ export class Player {
       megaBomb: number;
       shield: number;
     },
-    plane: { hpBonus: number; fireRateMult: number; hasRearGunner: boolean }
+    plane: { hpBonus: number; fireRateMult: number; hasRearGunner: boolean },
+    equippedCards: string[] = []
   ): void {
     this.mainCannonLevel = upgrades.mainCannon;
     this.wingGunsLevel = upgrades.wingGuns;
@@ -97,6 +99,8 @@ export class Player {
     this.shieldDuration = 4.0 + upgrades.shield * 0.8;
     this.fireRateMult = plane.fireRateMult;
     this.hasRearGunner = plane.hasRearGunner;
+    this.coreRadius = equippedCards.includes('baron_camo') ? 4 : 5;
+    this.forceArmorPiercing = equippedCards.includes('piercing_rounds');
   }
 
   public reset(hpRatio = 1.0): void {
@@ -252,7 +256,7 @@ export class Player {
       this.fireCooldown = this.overdriveTimer > 0 ? baseCd * 0.72 : baseCd;
 
       const dmg = 11 + (lvl - 1) * 2;
-      const ap = lvl >= 9 || isMax;
+      const ap = lvl >= 9 || isMax || this.forceArmorPiercing;
 
       const m0 = this.rig.getWorldSocket(this.rig.sockets.muzzles[0]);
       const m1 = this.rig.getWorldSocket(this.rig.sockets.muzzles[1]);

@@ -4,7 +4,15 @@ import { audioManager } from '../core/AudioManager';
 import { EntityVisualRig } from '../visuals/EntityVisualRig';
 import { TEXTURES } from '../visuals/TextureFactory';
 
-export type EnemyArchetype = 'fokker' | 'albatros' | 'flak' | 'destroyer' | 'uboot' | 'supply';
+export type EnemyArchetype =
+  | 'fokker'
+  | 'albatros'
+  | 'flak'
+  | 'destroyer'
+  | 'uboot'
+  | 'supply'
+  | 'balloon'
+  | 'train_car';
 
 export interface EnemyUpdateHooks {
   onFireBullet: (
@@ -168,6 +176,32 @@ export class Enemy {
       this.rig.body.setDepth(DEPTH.GROUND_ENEMIES);
       this.rig.shadow?.setVisible(false);
       this.rig.turret?.setVisible(false);
+    } else if (archetype === 'balloon') {
+      // City Barrage Balloon (drifting mid-air obstacle)
+      this.isGround = false;
+      this.heavyArmor = false;
+      this.maxHp = Math.round(65 * hpMult);
+      this.hitRadius = 24;
+      this.starDrop = 4;
+      this.vy = 52;
+      this.fireTimer = 999;
+      this.rig.setTexture(TEXTURES.ENEMY_BALLOON);
+      this.rig.body.setDepth(DEPTH.AIR_ENEMIES);
+      this.rig.shadow?.setVisible(true);
+      this.rig.turret?.setVisible(false);
+    } else if (archetype === 'train_car') {
+      // Armored Train Railcar (heavy armor + rotating turret)
+      this.isGround = true;
+      this.heavyArmor = true;
+      this.maxHp = Math.round(125 * hpMult);
+      this.hitRadius = 26;
+      this.starDrop = 6;
+      this.vy = 76;
+      this.fireTimer = 1.1 + Math.random() * 0.5;
+      this.rig.setTexture(TEXTURES.ENEMY_TRAIN_CAR);
+      this.rig.body.setDepth(DEPTH.GROUND_ENEMIES);
+      this.rig.shadow?.setVisible(false);
+      this.rig.turret?.setVisible(true).setDepth(DEPTH.GROUND_ENEMIES + 1);
     } else {
       // Bonus Supply Transport Plane
       this.isGround = false;
@@ -229,6 +263,21 @@ export class Enemy {
     } else if (this.archetype === 'supply') {
       this.y += this.vy * dtSec;
       this.x = this.baseX + Math.sin(this.age * 1.4) * 35;
+    } else if (this.archetype === 'balloon') {
+      this.y += this.vy * dtSec;
+      this.x = this.baseX + Math.sin(this.age * 1.2) * 16;
+    } else if (this.archetype === 'train_car') {
+      this.y += this.vy * dtSec;
+      if (this.rig.turret) {
+        this.rig.turret.setRotation(Math.atan2(playerY - this.y, playerX - this.x));
+      }
+      this.fireTimer -= dtSec;
+      if (this.fireTimer <= 0 && this.y > 45 && this.y < GAME_HEIGHT * 0.78) {
+        this.fireTimer = 1.95;
+        const ang = Math.atan2(playerY - this.y, playerX - this.x);
+        const speed = 250 * this.bulletSpeedMult;
+        hooks.onFireBullet(this.x, this.y, Math.cos(ang) * speed, Math.sin(ang) * speed, TEXTURES.BULLET_ENEMY, 6);
+      }
     } else if (this.archetype === 'albatros') {
       this.y += (this.y < 190 ? this.vy : 18) * dtSec;
       if (this.state === 'IDLE_FLY') {

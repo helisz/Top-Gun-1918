@@ -16,6 +16,8 @@ export const TEXTURES = {
   ENEMY_UBOOT: 'enemy_uboot',
   ENEMY_UBOOT_SUB: 'enemy_uboot_sub',
   ENEMY_SUPPLY: 'enemy_supply',
+  ENEMY_BALLOON: 'enemy_balloon',
+  ENEMY_TRAIN_CAR: 'enemy_train_car',
   BOSS_HULL: 'boss_hull',
   BOSS_PART: 'boss_part',
   BOSS_PART_WRECK: 'boss_part_wreck',
@@ -674,6 +676,38 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillCircle(65, 58, 8);
     g.fillCircle(192, 176, 10);
     g.generateTexture('terrain_ruhr_night', 256, 256);
+    g.destroy();
+  }
+
+  // 23. City Barrage Balloon (floating obstacle with steel cable shadow)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0xb5b8bd, 1);
+    g.fillEllipse(24, 24, 34, 42);
+    g.fillStyle(0xd9dde3, 0.7);
+    g.fillEllipse(20, 18, 16, 22);
+    g.lineStyle(2, 0x495057, 1);
+    g.strokeEllipse(24, 24, 34, 42);
+    g.fillStyle(0x6c757d, 1);
+    g.fillTriangle(12, 38, 24, 46, 36, 38);
+    g.generateTexture(TEXTURES.ENEMY_BALLOON, 48, 48);
+    g.destroy();
+  }
+
+  // 24. Armored Train Car (heavy steel 2.5D railcar)
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x1b1a18, 0.45);
+    g.fillRect(10, 8, 34, 52);
+    g.fillStyle(0x3a3d40, 1);
+    g.fillRoundedRect(8, 4, 32, 52, 4);
+    g.fillStyle(0x565b61, 1);
+    g.fillRect(11, 8, 26, 42);
+    g.lineStyle(2, 0x202224, 1);
+    g.strokeRoundedRect(8, 4, 32, 52, 4);
+    g.fillStyle(0x2b2d30, 1);
+    g.fillCircle(24, 28, 9);
+    g.generateTexture(TEXTURES.ENEMY_TRAIN_CAR, 48, 60);
     g.destroy();
   }
 

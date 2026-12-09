@@ -21,6 +21,7 @@ export interface VictorySnapshot {
   stageName: string;
   starsEarned: number;
   medals: [boolean, boolean, boolean, boolean];
+  unlockedCardName?: string | null;
 }
 
 export class HudScene extends Phaser.Scene {
@@ -517,9 +518,10 @@ export class HudScene extends Phaser.Scene {
     this.slowMoOverlay.setVisible(false);
     this.slowMoSkillGroup.setVisible(false);
     const m = v.medals;
+    const cardLine = v.unlockedCardName ? `\n🃏 获得王牌卡牌：【${v.unlockedCardName}】` : '';
     this.victoryBodyText.setText(
       `${v.stageName}\n\n` +
-        `本关结算星星：+★ ${v.starsEarned}\n\n` +
+        `本关结算星星：+★ ${v.starsEarned}${cardLine}\n\n` +
         `${m[0] ? '★' : '☆'} 70% 敌军击毁\n` +
         `${m[1] ? '★' : '☆'} 100% 敌军全灭\n` +
         `${m[2] ? '★' : '☆'} 营救全部友军\n` +

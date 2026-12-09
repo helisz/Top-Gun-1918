@@ -46,6 +46,16 @@ export class GameScene extends Phaser.Scene {
   private formationRemaining = new Map<number, number>();
   private sceneAge = 0;
 
+  // Stage 7 Volcano falling magma rock telegraph state
+  private volcanoRockTimer = 2.5;
+  private magmaRock: { active: boolean; x: number; y: number; timer: number; radius: number } = {
+    active: false,
+    x: 0,
+    y: 0,
+    timer: 0,
+    radius: 58,
+  };
+
   private readonly terrainScrollSpeed = 62;
   private visibilityHandler!: () => void;
 
@@ -92,7 +102,7 @@ export class GameScene extends Phaser.Scene {
 
     const save = saveManager.get();
     const planeDef = PLANE_DEFS.find((p) => p.id === save.selectedPlane) ?? PLANE_DEFS[0];
-    this.player.applyLoadout(save.upgrades, planeDef);
+    this.player.applyLoadout(save.upgrades, planeDef, save.aceCards.equipped);
 
     // Assign camera isolation once at creation (zero runtime overhead)
     this.worldCam.ignore(this.player.rig.body);
@@ -220,7 +230,7 @@ export class GameScene extends Phaser.Scene {
     this.player.reset(activeRun.carryHpRatio);
     this.inputCtrl.resetTouch();
 
-    if (activeRun.openingShield) {
+    if (activeRun.openingShield || (activeRun.currentPhase === 1 && saveManager.isCardEquipped('ace_mechanic'))) {
       activeRun.openingShield = false;
       this.player.activateShield(true);
     }
@@ -237,6 +247,8 @@ export class GameScene extends Phaser.Scene {
     this.formationRemaining.clear();
     this.phaseTransitioning = false;
     this.merchantActive = false;
+    this.volcanoRockTimer = 2.4;
+    this.magmaRock.active = false;
 
     this.game.events.emit('hud:banner', `PHASE ${phaseCfg.phase} · ${phaseCfg.title}`);
 
@@ -250,7 +262,8 @@ export class GameScene extends Phaser.Scene {
     } else if (phaseCfg.kind === 'boss') {
       const diff = DIFFICULTY_MULT[activeRun.difficulty];
       const stageScale = 1 + (this.stageDef.id - 1) * 0.22;
-      this.boss.spawn(this.stageDef.bossName, diff.hpMult * stageScale, diff.bulletSpeedMult);
+      const bossTint = Phaser.Display.Color.HexStringToColor(this.stageDef.accentHex).color;
+      this.boss.spawn(this.stageDef.bossName, diff.hpMult * stageScale, diff.bulletSpeedMult, bossTint);
     }
 
     this.emitHud();
@@ -338,8 +351,11 @@ export class GameScene extends Phaser.Scene {
 
     // If landing mini-game is scheduled after Phase 5, run it first then come back to settle
     const diff = DIFFICULTY_MULT[activeRun.difficulty];
-    const finalStars = Math.round(activeRun.starsCollected * diff.starMult * activeRun.bonusStarMult);
+    const luckyMult = saveManager.isCardEquipped('lucky_star') ? 1.2 : 1.0;
+    const finalStars = Math.round(activeRun.starsCollected * diff.starMult * activeRun.bonusStarMult * luckyMult);
     saveManager.addStars(finalStars);
+
+    const unlockedCardName = saveManager.grantRandomUnownedCard();
 
     const killRatio = activeRun.enemiesSpawned > 0 ? activeRun.enemiesKilled / activeRun.enemiesSpawned : 1;
     const rescuedAll = activeRun.rescuesSpawned === 0 || activeRun.rescuesSaved >= activeRun.rescuesSpawned;
@@ -363,6 +379,7 @@ export class GameScene extends Phaser.Scene {
       stageName: `STAGE ${this.stageDef.id} · ${this.stageDef.name}`,
       starsEarned: finalStars,
       medals,
+      unlockedCardName,
     });
   }
 
@@ -524,10 +541,25 @@ export class GameScene extends Phaser.Scene {
             }
             this.waveTimer = 4.5;
           } else {
-            const groundType: EnemyArchetype = this.stageDef.hasNaval ? 'destroyer' : 'flak';
-            if (this.pools.spawnEnemy(groundType, 120, -40, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
-            if (this.pools.spawnEnemy(groundType, GAME_WIDTH - 120, -110, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
-            this.waveTimer = 4.2;
+            if (this.stageDef.biome === 'desert' || this.stageDef.biome === 'city_marne') {
+              // 3-car Armored Train convoy rolling along central rails
+              for (let c = 0; c < 3; c++) {
+                if (this.pools.spawnEnemy('train_car', GAME_WIDTH / 2, -40 - c * 66, 0, diff.hpMult, diff.bulletSpeedMult)) {
+                  activeRun.enemiesSpawned++;
+                }
+              }
+            } else {
+              const groundType: EnemyArchetype = this.stageDef.hasNaval ? 'destroyer' : 'flak';
+              if (this.pools.spawnEnemy(groundType, 120, -40, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
+              if (this.pools.spawnEnemy(groundType, GAME_WIDTH - 120, -110, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
+            }
+
+            if (this.stageDef.biome === 'city_marne' || this.stageDef.biome === 'city_london') {
+              // City Barrage Balloons floating as destructible obstacles
+              if (this.pools.spawnEnemy('balloon', 135, -35, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
+              if (this.pools.spawnEnemy('balloon', GAME_WIDTH - 135, -95, 0, diff.hpMult, diff.bulletSpeedMult)) activeRun.enemiesSpawned++;
+            }
+            this.waveTimer = 4.4;
           }
         }
       }
@@ -566,10 +598,11 @@ export class GameScene extends Phaser.Scene {
       if (left <= 0) {
         this.formationRemaining.delete(formationId);
         this.combo++;
-        for (let i = 0; i < 5; i++) {
+        const bonusCount = saveManager.isCardEquipped('combo_king') ? 7 : 5;
+        for (let i = 0; i < bonusCount; i++) {
           this.pools.spawnStar(x, y, 2);
         }
-        this.game.events.emit('hud:banner', 'FORMATION CLEAR! +5 ★');
+        this.game.events.emit('hud:banner', `FORMATION CLEAR! +${bonusCount} ★`);
       } else {
         this.formationRemaining.set(formationId, left);
       }
@@ -803,10 +836,45 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 7. Update Rescue Pilots (draw circular hoist progress ring!)
+    // 6.5 Volcano Falling Magma Rock Hazard (Stage 7)
+    if (this.stageDef.hasVolcanoRocks && this.player.alive) {
+      if (!this.magmaRock.active) {
+        this.volcanoRockTimer -= dtSec;
+        if (this.volcanoRockTimer <= 0) {
+          this.magmaRock.active = true;
+          this.magmaRock.x = Phaser.Math.Clamp(this.player.x + (Math.random() - 0.5) * 90, 65, GAME_WIDTH - 65);
+          this.magmaRock.y = Phaser.Math.Clamp(this.player.y + (Math.random() - 0.5) * 90, 140, GAME_HEIGHT - 120);
+          this.magmaRock.timer = 1.05;
+          audioManager.playTelegraph();
+        }
+      } else {
+        this.magmaRock.timer -= dtSec;
+        const prog = 1 - Math.max(0, this.magmaRock.timer / 1.05);
+        this.telegraphGfx.lineStyle(2.5, 0xff6b35, 0.85);
+        this.telegraphGfx.strokeCircle(this.magmaRock.x, this.magmaRock.y, this.magmaRock.radius);
+        this.telegraphGfx.fillStyle(0xd9480f, 0.16 + prog * 0.24);
+        this.telegraphGfx.fillCircle(this.magmaRock.x, this.magmaRock.y, this.magmaRock.radius * prog);
+        if (this.magmaRock.timer <= 0) {
+          this.magmaRock.active = false;
+          this.volcanoRockTimer = 2.9;
+          this.pools.spawnExplosion(this.magmaRock.x, this.magmaRock.y, true);
+          this.pools.spawnCrater(this.magmaRock.x, this.magmaRock.y);
+          audioManager.playExplosion(true);
+          this.actionCam.shake(180, 0.01);
+          const dx = this.player.x - this.magmaRock.x;
+          const dy = this.player.y - this.magmaRock.y;
+          if (dx * dx + dy * dy <= (this.magmaRock.radius + this.player.coreRadius) ** 2) {
+            this.damagePlayer(26);
+          }
+        }
+      }
+    }
+
+    // 7. Update Rescue Pilots (draw circular hoist progress ring; Sky Medic card speeds to 0.7s)
+    const hoistDuration = saveManager.isCardEquipped('sky_medic') ? 0.7 : 1.2;
     for (const r of this.pools.rescues) {
       if (!r.active) continue;
-      const status = r.update(dtSec, this.player.x, this.player.y, this.player.alive);
+      const status = r.update(dtSec, this.player.x, this.player.y, this.player.alive, hoistDuration);
       if (status === 'rescued') {
         activeRun.rescuesSaved++;
         activeRun.starsCollected += 25;
