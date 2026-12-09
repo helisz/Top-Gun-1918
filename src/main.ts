@@ -14,6 +14,15 @@ import { HD2D_POSTFX_KEY, Hd2dWorldPostFx } from './visuals/Hd2dPostFx';
 
 devMenu.init();
 
+if ('serviceWorker' in navigator) {
+  let swReloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swReloading) return;
+    swReloading = true;
+    window.location.reload();
+  });
+}
+
 function syncCssViewportHeight(): void {
   const vh = window.visualViewport?.height || window.innerHeight;
   if (vh > 0) {
