@@ -42,7 +42,12 @@ export const TEXTURES = {
  */
 export function generateProceduralTextures(scene: Phaser.Scene): void {
   const needs = (key: string): boolean => !scene.textures.exists(key);
-  const gen = (g: Phaser.GameObjects.Graphics, key: string, w: number, h: number): void => { if (needs(key)) gen(g, key, w, h); };
+  const gen = (g: Phaser.GameObjects.Graphics, key: string, w: number, h: number): void => {
+    if (needs(key)) {
+      g.generateTexture(key, w, h);
+    }
+    g.destroy();
+  };
 
   // 1. Player Sopwith Camel — 5 banking keyframes (-2, -1, 0, +1, +2)
   const bankConfigs: Array<{ key: string; wingScaleX: number; tiltOffset: number }> = [
