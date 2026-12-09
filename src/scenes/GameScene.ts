@@ -150,6 +150,7 @@ export class GameScene extends Phaser.Scene {
     this.game.events.on('game:useBomb', this.triggerMegaBomb, this);
     this.game.events.on('game:useShield', this.triggerShield, this);
     this.game.events.on('game:togglePause', this.togglePause, this);
+    this.game.events.on('game:forcePause', this.forcePause, this);
     this.game.events.on('game:retryPhase', this.retryCurrentPhaseNoPenalty, this);
     this.game.events.on('game:advanceWithPenalty', this.advanceWithPenalty, this);
     this.game.events.on('game:merchantBuy', this.handleMerchantBuy, this);
@@ -193,6 +194,7 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off('game:useBomb', this.triggerMegaBomb, this);
       this.game.events.off('game:useShield', this.triggerShield, this);
       this.game.events.off('game:togglePause', this.togglePause, this);
+      this.game.events.off('game:forcePause', this.forcePause, this);
       this.game.events.off('game:retryPhase', this.retryCurrentPhaseNoPenalty, this);
       this.game.events.off('game:advanceWithPenalty', this.advanceWithPenalty, this);
       this.game.events.off('game:merchantBuy', this.handleMerchantBuy, this);
@@ -391,6 +393,11 @@ export class GameScene extends Phaser.Scene {
   private togglePause(): void {
     if (!this.player.alive || this.merchantActive) return;
     this.setPaused(!this.paused);
+  }
+
+  private forcePause(): void {
+    if (!this.player.alive || this.merchantActive || this.paused) return;
+    this.setPaused(true);
   }
 
   private setPaused(paused: boolean): void {

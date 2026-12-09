@@ -67,8 +67,21 @@ game.events.once('ready', () => {
     'webglcontextlost',
     (ev) => {
       ev.preventDefault();
-      game.events.emit('game:togglePause');
+      game.events.emit('game:forcePause');
     },
     false
   );
+
+  // Smoothly re-fit when folding/unfolding foldable screens or resizing
+  const onViewportChange = (): void => {
+    game.scale.refresh();
+    const blockedLandscape = window.matchMedia(
+      '(pointer: coarse) and (min-aspect-ratio: 4/3) and (max-height: 540px)'
+    ).matches;
+    if (blockedLandscape) {
+      game.events.emit('game:forcePause');
+    }
+  };
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', onViewportChange);
 });

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH, getSafeAreaInsets } from '../config/constants';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
 import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 
@@ -62,9 +62,8 @@ export class HudScene extends Phaser.Scene {
   public create(): void {
     // Dedicated UI camera completely isolated from GameScene's shaking/scrolling world cameras
     setupLogicalCamera(this.cameras.main, true);
-    const safe = getSafeAreaInsets(this.game.canvas);
-    const topY = safe.top + 14;
-    const bottomY = GAME_HEIGHT - safe.bottom - 76;
+    const topY = 16;
+    const bottomY = GAME_HEIGHT - 76;
 
     this.lowHpBorder = this.add
       .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 8, GAME_HEIGHT - 8)
