@@ -26,6 +26,7 @@ export interface HudSnapshot {
   bossHpRatio?: number; // 0..1 when boss active
   bossPartsAlive?: number;
   bossPartsTotal?: number;
+  bossPhase2?: boolean;
 }
 
 export interface SplashEventPayload {
@@ -817,17 +818,21 @@ export class HudScene extends Phaser.Scene {
       }
     }
 
-    // Update Phase Pill OR Boss HP + Multi-Part Pips
+    // Update Phase Pill OR Boss HP + Multi-Part Pips / Phase 2 Exposed Core
     if (data.bossName && typeof data.bossHpRatio === 'number' && data.bossHpRatio > 0) {
       this.phaseBadgeText.parentContainer?.setVisible(false);
       this.bossBarGroup.setVisible(true);
       this.bossBarName.setText(data.bossName);
-      this.bossBarFill.setDisplaySize(224 * Phaser.Math.Clamp(data.bossHpRatio, 0, 1), 10);
+      this.bossBarFill
+        .setFillStyle(data.bossPhase2 ? 0xff9f1c : 0xe63946)
+        .setDisplaySize(224 * Phaser.Math.Clamp(data.bossHpRatio, 0, 1), 10);
       const total = data.bossPartsTotal ?? 0;
       const alive = data.bossPartsAlive ?? 0;
-      if (total > 0) {
+      if (data.bossPhase2) {
+        this.bossPartsText.setText('⚡ 核心本体暴露 · 警惕垂直激光！').setColor('#ffd166');
+      } else if (total > 0) {
         const pips = '●'.repeat(alive) + '○'.repeat(Math.max(0, total - alive));
-        this.bossPartsText.setText(`可拆解部件  ${pips}  (${alive}/${total})`);
+        this.bossPartsText.setText(`可拆解部件  ${pips}  (${alive}/${total})`).setColor('#ff9b85');
       } else {
         this.bossPartsText.setText('');
       }

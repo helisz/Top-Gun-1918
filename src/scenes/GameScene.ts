@@ -365,15 +365,25 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (this.boss.active) {
-      for (const p of this.boss.parts) {
-        if (p.destroyed) continue;
-        const pos = this.boss.getPartWorldPos(p);
-        const dx = pos.x - x;
-        const dy = pos.y - y;
+      if (this.boss.hullExposed) {
+        const dx = this.boss.x - x;
+        const dy = this.boss.y - y;
         const dSq = dx * dx + dy * dy;
         if (dSq < bestDistSq) {
           bestDistSq = dSq;
-          best = pos;
+          best = { x: this.boss.x, y: this.boss.y };
+        }
+      } else {
+        for (const p of this.boss.parts) {
+          if (p.destroyed) continue;
+          const pos = this.boss.getPartWorldPos(p);
+          const dx = pos.x - x;
+          const dy = pos.y - y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            best = pos;
+          }
         }
       }
     }
@@ -627,7 +637,7 @@ export class GameScene extends Phaser.Scene {
     ];
     saveManager.recordMedals(activeRun.stageId, activeRun.difficulty, medals);
 
-    if (activeRun.scheduledMiniGames.after_5) {
+    if (tuning.miniGamesEnabled && activeRun.scheduledMiniGames.after_5) {
       const kind = activeRun.scheduledMiniGames.after_5;
       delete activeRun.scheduledMiniGames.after_5;
       transitionToScene(this, 'MiniGameScene', { kind, nextScene: 'StageSelectScene' }, { stopHud: true });
@@ -721,14 +731,26 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (this.boss.active) {
-      for (const p of this.boss.parts) {
-        if (p.destroyed) continue;
-        const pos = this.boss.getPartWorldPos(p);
-        const res = this.boss.damagePart(p, 120, true);
-        this.pools.spawnExplosion(pos.x, pos.y, false);
+      if (this.boss.hullExposed) {
+        const res = this.boss.damageHull(260);
+        this.pools.spawnExplosion(this.boss.x, this.boss.y, true);
         if (res.bossDefeated) {
           this.handleBossDefeated();
-          break;
+        }
+      } else {
+        for (const p of this.boss.parts) {
+          if (p.destroyed) continue;
+          const pos = this.boss.getPartWorldPos(p);
+          const res = this.boss.damagePart(p, 120, true);
+          this.pools.spawnExplosion(pos.x, pos.y, false);
+          if (res.phase2Started) {
+            this.handleBossPhase2Started();
+            break;
+          }
+          if (res.bossDefeated) {
+            this.handleBossDefeated();
+            break;
+          }
         }
       }
     }
@@ -1166,6 +1188,29 @@ export class GameScene extends Phaser.Scene {
     this.emitHud();
   }
 
+  private handleBossPhase2Started(): void {
+    this.hitstopTimer = 0.08;
+    this.actionCam.shake(380, 0.02);
+    this.worldCam.shake(380, 0.02);
+    audioManager.playExplosion(true);
+
+    for (const b of this.pools.enemyBullets) b.deactivate();
+    for (let i = 0; i < 6; i++) {
+      const ex = this.boss.x + (Math.random() - 0.5) * 260;
+      const ey = this.boss.y + (Math.random() - 0.5) * 90;
+      this.pools.spawnExplosion(ex, ey, true);
+      this.triggerLightFlash(ex, ey, 280, 0xff6b35, 0.55);
+    }
+
+    this.game.events.emit('hud:splash', {
+      title: 'WARNING · 核心暴露!',
+      subtitle: '5座炮台全毁 · BOSS 切换垂直激光模式！',
+      tone: 'gameover',
+      durationMs: 1300,
+    });
+    this.emitHud();
+  }
+
   private handleBossDefeated(): void {
     this.hitstopTimer = 0.09;
     this.actionCam.shake(480, 0.024);
@@ -1223,10 +1268,11 @@ export class GameScene extends Phaser.Scene {
       combo: this.combo,
       phase: activeRun.currentPhase,
       phaseStatusText,
-      bossName: this.boss.active ? this.boss.name : undefined,
+      bossName: this.boss.active ? (this.boss.hullExposed ? `${this.boss.name} · 核心本体` : this.boss.name) : undefined,
       bossHpRatio: this.boss.active ? this.boss.getHpRatio() : undefined,
       bossPartsAlive,
       bossPartsTotal,
+      bossPhase2: this.boss.active && this.boss.hullExposed,
     });
   }
 
@@ -1439,10 +1485,70 @@ export class GameScene extends Phaser.Scene {
       this.boss.update(dtSec, this.player.x, this.player.y, {
         onFireBullet: (bx, by, bvx, bvy, tex, r) => this.pools.spawnEnemyBullet(bx, by, bvx, bvy, tex, r),
         onSpawnSmoke: (sx, sy, dark) => this.pools.spawnSmoke(sx, sy, dark),
+        onLaserCharge: () => {
+          audioManager.playTelegraph();
+        },
+        onLaserFire: () => {
+          audioManager.playExplosion(true);
+          this.actionCam.shake(260, 0.012);
+          this.worldCam.shake(260, 0.012);
+        },
       });
+
+      // Render Phase 2 Vertical Laser Telegraph (CHARGING) and Active Plasma Beam (FIRING)
+      if (this.boss.hullExposed && this.boss.laserState !== 'IDLE') {
+        const startY = this.boss.y + 42;
+        const beamLen = GAME_HEIGHT - startY;
+        for (const beam of this.boss.laserBeams) {
+          const bx = this.boss.x + beam.offsetX;
+          if (this.boss.laserState === 'CHARGING') {
+            const p = this.boss.laserProgress;
+            const pulse = 0.5 + 0.5 * Math.sin(this.sceneAge * 26);
+            // Danger lane translucent fill
+            this.telegraphGfx.fillStyle(0xff2e43, 0.08 + p * 0.16 + pulse * 0.06);
+            this.telegraphGfx.fillRect(bx - beam.halfWidth, startY, beam.halfWidth * 2, beamLen);
+            // Outer warning rails
+            this.telegraphGfx.lineStyle(2, 0xff4d6d, 0.55 + p * 0.4);
+            this.telegraphGfx.lineBetween(bx - beam.halfWidth, startY, bx - beam.halfWidth, GAME_HEIGHT);
+            this.telegraphGfx.lineBetween(bx + beam.halfWidth, startY, bx + beam.halfWidth, GAME_HEIGHT);
+            // Converging inner focus rails
+            const innerW = Math.max(2, beam.halfWidth * (1 - p));
+            this.telegraphGfx.lineStyle(2, 0xffe169, 0.75 + pulse * 0.25);
+            this.telegraphGfx.lineBetween(bx - innerW, startY, bx - innerW, GAME_HEIGHT);
+            this.telegraphGfx.lineBetween(bx + innerW, startY, bx + innerW, GAME_HEIGHT);
+            // Growing charge orb at muzzle
+            this.telegraphGfx.fillStyle(0xffd166, 0.5 + p * 0.45);
+            this.telegraphGfx.fillCircle(bx, startY, 10 + p * 22);
+            this.telegraphGfx.fillStyle(0xffffff, 0.85);
+            this.telegraphGfx.fillCircle(bx, startY, 5 + p * 10);
+          } else if (this.boss.laserState === 'FIRING') {
+            const flicker = 0.88 + 0.12 * Math.sin(this.sceneAge * 55);
+            const hw = beam.halfWidth * flicker;
+            // Multi-layer vertical plasma laser
+            this.telegraphGfx.fillStyle(0xff2e43, 0.35);
+            this.telegraphGfx.fillRect(bx - hw * 1.35, startY, hw * 2.7, beamLen);
+            this.telegraphGfx.fillStyle(0xffb703, 0.68);
+            this.telegraphGfx.fillRect(bx - hw * 0.88, startY, hw * 1.76, beamLen);
+            this.telegraphGfx.fillStyle(0xffffff, 0.96);
+            this.telegraphGfx.fillRect(bx - hw * 0.42, startY, hw * 0.84, beamLen);
+            // Muzzle flare
+            this.telegraphGfx.fillStyle(0xfff3b0, 0.9);
+            this.telegraphGfx.fillCircle(bx, startY, hw * 1.15);
+
+            // Player hit check inside vertical laser corridor
+            if (
+              this.player.alive &&
+              this.player.y > startY - 10 &&
+              Math.abs(this.player.x - bx) <= beam.halfWidth * 0.9 + this.player.coreRadius
+            ) {
+              this.damagePlayer(28);
+            }
+          }
+        }
+      }
     }
 
-    // 5. Collisions: Player Bullets vs Enemies & Boss Parts
+    // 5. Collisions: Player Bullets vs Enemies & Boss Parts / Exposed Hull
     for (const b of this.pools.playerBullets) {
       if (!b.active) continue;
       let consumed = false;
@@ -1468,30 +1574,49 @@ export class GameScene extends Phaser.Scene {
       }
 
       if (!consumed && this.boss.active) {
-        for (const p of this.boss.parts) {
-          if (p.destroyed) continue;
-          const pos = this.boss.getPartWorldPos(p);
-          const dx = b.x - pos.x;
-          const dy = b.y - pos.y;
-          const r = b.radius + p.hitRadius;
+        if (this.boss.hullExposed) {
+          // Phase 2: Direct hits on the exposed Boss hull core
+          const dx = b.x - this.boss.x;
+          const dy = b.y - this.boss.y;
+          const r = b.radius + this.boss.hullHitRadius;
           if (dx * dx + dy * dy <= r * r) {
-            const res = this.boss.damagePart(p, b.damage, b.armorPiercing);
-            this.pools.spawnSpark(b.x, b.y, res.ricochet);
-            audioManager.playHit(res.ricochet);
+            const res = this.boss.damageHull(b.damage);
+            this.pools.spawnSpark(b.x, b.y, false);
+            audioManager.playHit(false);
             b.deactivate();
-            if (res.partDestroyed) {
-              this.pools.spawnExplosion(pos.x, pos.y, true);
-              audioManager.playExplosion(true);
-              this.hitstopTimer = 0.035;
-              this.actionCam.shake(180, 0.01);
-              for (let k = 0; k < 5; k++) this.pools.spawnStar(pos.x, pos.y, 1);
-              this.game.events.emit('hud:banner', `${p.id} DESTROYED!`);
-            }
             if (res.bossDefeated) {
               this.handleBossDefeated();
             }
             this.emitHud();
-            break;
+          }
+        } else {
+          for (const p of this.boss.parts) {
+            if (p.destroyed) continue;
+            const pos = this.boss.getPartWorldPos(p);
+            const dx = b.x - pos.x;
+            const dy = b.y - pos.y;
+            const r = b.radius + p.hitRadius;
+            if (dx * dx + dy * dy <= r * r) {
+              const res = this.boss.damagePart(p, b.damage, b.armorPiercing);
+              this.pools.spawnSpark(b.x, b.y, res.ricochet);
+              audioManager.playHit(res.ricochet);
+              b.deactivate();
+              if (res.partDestroyed) {
+                this.pools.spawnExplosion(pos.x, pos.y, true);
+                audioManager.playExplosion(true);
+                this.hitstopTimer = 0.035;
+                this.actionCam.shake(180, 0.01);
+                for (let k = 0; k < 5; k++) this.pools.spawnStar(pos.x, pos.y, 1);
+                this.game.events.emit('hud:banner', `${p.id} DESTROYED!`);
+              }
+              if (res.phase2Started) {
+                this.handleBossPhase2Started();
+              } else if (res.bossDefeated) {
+                this.handleBossDefeated();
+              }
+              this.emitHud();
+              break;
+            }
           }
         }
       }

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
+import { GAME_HEIGHT, GAME_WIDTH, tuning } from '../config/constants';
 import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { activeRun } from '../core/RunState';
@@ -184,14 +184,14 @@ export class PhaseMapScene extends Phaser.Scene {
     const toPhase = this.dataIn.toPhase;
     activeRun.currentPhase = toPhase;
 
-    // Check if a random mini-game is scheduled before Phase 1 or Phase 3
-    if (toPhase === 1 && activeRun.scheduledMiniGames.before_1) {
+    // Check if a random mini-game is scheduled before Phase 1 or Phase 3 (only if Mini-Games enabled)
+    if (tuning.miniGamesEnabled && toPhase === 1 && activeRun.scheduledMiniGames.before_1) {
       const kind = activeRun.scheduledMiniGames.before_1;
       delete activeRun.scheduledMiniGames.before_1;
       transitionToScene(this, 'MiniGameScene', { kind, nextScene: 'GameScene' });
       return;
     }
-    if (toPhase === 3 && activeRun.scheduledMiniGames.before_3) {
+    if (tuning.miniGamesEnabled && toPhase === 3 && activeRun.scheduledMiniGames.before_3) {
       const kind = activeRun.scheduledMiniGames.before_3;
       delete activeRun.scheduledMiniGames.before_3;
       transitionToScene(this, 'MiniGameScene', { kind, nextScene: 'GameScene' });

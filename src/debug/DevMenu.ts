@@ -27,6 +27,7 @@ interface PersistedDevState {
   showHitboxes: boolean;
   showRigDebug: boolean;
   showPerfHud: boolean;
+  miniGamesEnabled: boolean;
 }
 
 /**
@@ -69,6 +70,7 @@ class DevMenuImpl {
       if (typeof parsed.showHitboxes === 'boolean') tuning.showHitboxes = parsed.showHitboxes;
       if (typeof parsed.showRigDebug === 'boolean') tuning.showRigDebug = parsed.showRigDebug;
       if (typeof parsed.showPerfHud === 'boolean') tuning.showPerfHud = parsed.showPerfHud;
+      if (typeof parsed.miniGamesEnabled === 'boolean') tuning.miniGamesEnabled = parsed.miniGamesEnabled;
     } catch {
       // Ignore storage errors
     }
@@ -86,6 +88,7 @@ class DevMenuImpl {
         showHitboxes: tuning.showHitboxes,
         showRigDebug: tuning.showRigDebug,
         showPerfHud: tuning.showPerfHud,
+        miniGamesEnabled: tuning.miniGamesEnabled,
       };
       localStorage.setItem(DEV_STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -254,6 +257,9 @@ class DevMenuImpl {
         <label style="display:flex;justify-content:space-between;align-items:center;">
           <span>Max Weapon (5-way AP)</span><input id="dev-maxwep" type="checkbox" ${tuning.maxWeapon ? 'checked' : ''} />
         </label>
+        <label style="display:flex;justify-content:space-between;align-items:center;">
+          <span>Mini-Games (小游戏开关)</span><input id="dev-minigames" type="checkbox" ${tuning.miniGamesEnabled ? 'checked' : ''} />
+        </label>
 
         <div style="border-top:1px solid #333;padding-top:6px;">
           <div style="display:flex;justify-content:space-between;">
@@ -337,6 +343,10 @@ class DevMenuImpl {
     };
     q<HTMLInputElement>('dev-god').onchange = (e) => {
       tuning.godMode = (e.target as HTMLInputElement).checked;
+      this.persist();
+    };
+    q<HTMLInputElement>('dev-minigames').onchange = (e) => {
+      tuning.miniGamesEnabled = (e.target as HTMLInputElement).checked;
       this.persist();
     };
     q<HTMLInputElement>('dev-maxwep').onchange = (e) => {

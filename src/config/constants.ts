@@ -71,6 +71,7 @@ export interface RuntimeTuning {
   hd2dEnabled: boolean;
   light2dEnabled: boolean;
   bgmEnabled: boolean;
+  miniGamesEnabled: boolean;
 }
 
 export const tuning: RuntimeTuning = {
@@ -85,6 +86,7 @@ export const tuning: RuntimeTuning = {
   hd2dEnabled: true,
   light2dEnabled: true,
   bgmEnabled: true,
+  miniGamesEnabled: true,
 };
 
 export interface SafeAreaInsets {
