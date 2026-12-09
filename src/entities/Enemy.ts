@@ -14,6 +14,8 @@ export type EnemyArchetype =
   | 'balloon'
   | 'train_car';
 
+export type FlightPattern = 'sine' | 'straight' | 'sweep_r' | 'sweep_l' | 'converge' | 'snake_s';
+
 export interface EnemyUpdateHooks {
   onFireBullet: (
     x: number,
@@ -68,6 +70,8 @@ export class Enemy {
   private subCycleTimer = 0;
   private smokeTimer = 0;
   private bulletSpeedMult = 1.0;
+  private flightPattern: FlightPattern = 'sine';
+  private flightPhase = 0;
 
   constructor(scene: Phaser.Scene) {
     this.rig = new EntityVisualRig(scene, {
@@ -96,12 +100,16 @@ export class Enemy {
     y: number,
     formationId = 0,
     hpMult = 1.0,
-    bulletSpeedMult = 1.0
+    bulletSpeedMult = 1.0,
+    flightPattern: FlightPattern = 'sine',
+    flightPhase = 0
   ): void {
     this.active = true;
     this.archetype = archetype;
     this.formationId = formationId;
     this.bulletSpeedMult = bulletSpeedMult;
+    this.flightPattern = flightPattern;
+    this.flightPhase = flightPhase;
     this.x = x;
     this.y = y;
     this.baseX = x;
@@ -119,7 +127,7 @@ export class Enemy {
       this.maxHp = Math.round(28 * hpMult);
       this.hitRadius = 24;
       this.starDrop = 2;
-      this.vy = 135;
+      this.vy = flightPattern === 'snake_s' ? 148 : flightPattern === 'sweep_l' || flightPattern === 'sweep_r' ? 122 : 135;
       this.fireTimer = 0.8 + Math.random() * 0.6;
       this.rig.setTexture(TEXTURES.ENEMY_FOKKER);
       this.rig.body.setDepth(DEPTH.AIR_ENEMIES);
@@ -152,8 +160,8 @@ export class Enemy {
     } else if (archetype === 'destroyer') {
       this.isGround = true;
       this.heavyArmor = true;
-      this.maxHp = Math.round(135 * hpMult);
-      this.hitRadius = 30;
+      this.maxHp = Math.round(150 * hpMult);
+      this.hitRadius = 52;
       this.starDrop = 7;
       this.vy = 54;
       this.fireTimer = 1.2;
@@ -164,8 +172,8 @@ export class Enemy {
     } else if (archetype === 'uboot') {
       this.isGround = true;
       this.heavyArmor = false;
-      this.maxHp = Math.round(85 * hpMult);
-      this.hitRadius = 26;
+      this.maxHp = Math.round(95 * hpMult);
+      this.hitRadius = 44;
       this.starDrop = 8;
       this.vy = 48;
       this.state = 'SUBMERGED';
@@ -251,7 +259,21 @@ export class Enemy {
 
     if (this.archetype === 'fokker') {
       this.y += this.vy * dtSec;
-      this.x = this.baseX + Math.sin(this.age * 2.8) * 55;
+      if (this.flightPattern === 'straight') {
+        this.x = this.baseX;
+      } else if (this.flightPattern === 'sweep_r') {
+        this.x += 92 * dtSec;
+      } else if (this.flightPattern === 'sweep_l') {
+        this.x -= 92 * dtSec;
+      } else if (this.flightPattern === 'converge') {
+        const toCenter = this.baseX < GAME_WIDTH / 2 ? 1 : -1;
+        this.x = this.baseX + toCenter * Math.sin(Math.min(Math.PI, this.age * 1.15)) * 120;
+      } else if (this.flightPattern === 'snake_s') {
+        // Wide ribbon S-curve where followers trace the leader's exact path via flightPhase
+        this.x = this.baseX + Math.sin(this.age * 2.4 - this.flightPhase) * 145;
+      } else {
+        this.x = this.baseX + Math.sin(this.age * 2.8 + this.flightPhase) * 55;
+      }
       this.fireTimer -= dtSec;
       if (this.fireTimer <= 0 && this.y > 40 && this.y < GAME_HEIGHT * 0.65) {
         this.fireTimer = 1.8;

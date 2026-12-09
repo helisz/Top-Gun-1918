@@ -10,7 +10,7 @@ import { DIFFICULTY_MULT, getStageDef, StageDef } from '../data/stages';
 import { PLANE_DEFS } from '../data/upgrades';
 import { devMenu, MiniGameKind } from '../debug/DevMenu';
 import { Boss } from '../entities/Boss';
-import { EnemyArchetype } from '../entities/Enemy';
+import { EnemyArchetype, FlightPattern } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { HD2D_POSTFX_KEY, Hd2dWorldPostFx } from '../visuals/Hd2dPostFx';
 import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
@@ -722,7 +722,7 @@ export class GameScene extends Phaser.Scene {
       if (!e.active) continue;
       const res = e.takeDamage(180, true);
       if (res.killed) {
-        this.handleEnemyKilled(e.x, e.y, e.isGround, e.starDrop, e.formationId);
+        this.handleEnemyKilled(e.x, e.y, e.isGround, e.starDrop, e.formationId, e.archetype);
       }
     }
     if (this.boss.active) {
@@ -762,10 +762,15 @@ export class GameScene extends Phaser.Scene {
     y: number,
     fid: number,
     hpMult: number,
-    bulletSpeedMult: number
+    bulletSpeedMult: number,
+    flightPattern: FlightPattern = 'sine',
+    flightPhase = 0
   ): void {
-    const cx = Phaser.Math.Clamp(x, 42, GAME_WIDTH - 42);
-    if (this.pools.spawnEnemy(type, cx, y, fid, hpMult, bulletSpeedMult)) {
+    const cx =
+      flightPattern === 'sweep_r' || flightPattern === 'sweep_l'
+        ? Phaser.Math.Clamp(x, -40, GAME_WIDTH + 40)
+        : Phaser.Math.Clamp(x, 42, GAME_WIDTH - 42);
+    if (this.pools.spawnEnemy(type, cx, y, fid, hpMult, bulletSpeedMult, flightPattern, flightPhase)) {
       activeRun.enemiesSpawned++;
     }
   }
@@ -776,30 +781,105 @@ export class GameScene extends Phaser.Scene {
     hpMult: number,
     spdMult: number
   ): void {
+    // Rotate each base shape across rich classic WWI / Sky Force aerial formations
+    const variants: Record<
+      'v' | 'diag_l' | 'diag_r' | 'pincer',
+      Array<'v' | 'inv_v' | 'diamond' | 'line' | 'double_col' | 'snake_s' | 'cross_x' | 'pincer' | 'diag_l' | 'diag_r'>
+    > = {
+      v: ['v', 'diamond', 'inv_v', 'line'],
+      diag_l: ['diag_l', 'snake_s', 'cross_x'],
+      diag_r: ['diag_r', 'snake_s', 'cross_x'],
+      pincer: ['pincer', 'double_col', 'cross_x', 'inv_v'],
+    };
+    const pool = variants[shape];
+    const picked = pool[(this.wavesSpawned + this.nextFormationId) % pool.length];
+
     const fid = this.nextFormationId++;
-    this.formationRemaining.set(fid, count);
-    const center = 110 + Math.random() * (GAME_WIDTH - 220);
-    for (let i = 0; i < count; i++) {
+    const actualCount = picked === 'diamond' ? Math.max(5, count) : picked === 'cross_x' ? Math.max(4, count) : count;
+    this.formationRemaining.set(fid, actualCount);
+    const center = 140 + Math.random() * (GAME_WIDTH - 280);
+
+    for (let i = 0; i < actualCount; i++) {
       let x = center;
       let y = -30 - i * 42;
-      if (shape === 'v') {
-        const offset = i - Math.floor(count / 2);
-        x = center + offset * 48;
-        y = -30 - Math.abs(offset) * 38;
-      } else if (shape === 'diag_l') {
-        x = 75 + i * 62;
-        y = -30 - i * 38;
-      } else if (shape === 'diag_r') {
-        x = GAME_WIDTH - 75 - i * 62;
-        y = -30 - i * 38;
-      } else {
-        // pincer: split left & right wings
+      let pattern: FlightPattern = 'straight';
+      let phase = 0;
+
+      if (picked === 'v') {
+        // Classic V-wedge arrowhead
+        const offset = i - Math.floor(actualCount / 2);
+        x = center + offset * 52;
+        y = -32 - Math.abs(offset) * 40;
+        pattern = 'straight';
+      } else if (picked === 'inv_v') {
+        // Inverted-V enveloping arc
+        const offset = i - Math.floor(actualCount / 2);
+        const maxOff = Math.ceil(actualCount / 2);
+        x = center + offset * 54;
+        y = -32 - (maxOff - Math.abs(offset)) * 38;
+        pattern = 'sine';
+        phase = offset * 0.25;
+      } else if (picked === 'diamond') {
+        // Tight 5-plane Diamond Escort (extra planes trail in rear tail)
+        const slots: Array<[number, number]> = [
+          [0, -28],
+          [-56, -74],
+          [56, -74],
+          [0, -120],
+          [0, -74],
+        ];
+        const slot = slots[i] ?? [(i % 2 === 0 ? -48 : 48), -160 - (i - 5) * 42];
+        x = center + slot[0];
+        y = slot[1];
+        pattern = 'straight';
+      } else if (picked === 'line') {
+        // Horizontal Line-Abreast Wall sweeping straight down
+        const span = Math.min(GAME_WIDTH - 120, (actualCount - 1) * 76);
+        const startX = GAME_WIDTH / 2 - span / 2;
+        x = actualCount > 1 ? startX + (span * i) / (actualCount - 1) : GAME_WIDTH / 2;
+        y = -36;
+        pattern = 'straight';
+      } else if (picked === 'double_col') {
+        // Twin Parallel Assault Columns (left & right corridors)
         const leftSide = i % 2 === 0;
         const rank = Math.floor(i / 2);
-        x = leftSide ? 85 + rank * 38 : GAME_WIDTH - 85 - rank * 38;
-        y = -30 - rank * 48;
+        x = leftSide ? 120 : GAME_WIDTH - 120;
+        y = -32 - rank * 56;
+        pattern = 'sine';
+        phase = leftSide ? 0 : Math.PI;
+      } else if (picked === 'snake_s') {
+        // Single-file Ribbon Snake weaving across the whole sky
+        x = GAME_WIDTH / 2;
+        y = -28 - i * 48;
+        pattern = 'snake_s';
+        phase = i * 0.42;
+      } else if (picked === 'cross_x') {
+        // Crossing X-Dive: left wing sweeps right while right wing sweeps left
+        const fromLeft = i % 2 === 0;
+        const rank = Math.floor(i / 2);
+        x = fromLeft ? 48 - rank * 18 : GAME_WIDTH - 48 + rank * 18;
+        y = -30 - rank * 54;
+        pattern = fromLeft ? 'sweep_r' : 'sweep_l';
+      } else if (picked === 'diag_l') {
+        // Left-to-Right Echelon Sweep
+        x = 58 + i * 56;
+        y = -30 - i * 40;
+        pattern = 'sweep_r';
+      } else if (picked === 'diag_r') {
+        // Right-to-Left Echelon Sweep
+        x = GAME_WIDTH - 58 - i * 56;
+        y = -30 - i * 40;
+        pattern = 'sweep_l';
+      } else {
+        // Pincer Converging Wings (dive inward toward center, then flare out)
+        const leftSide = i % 2 === 0;
+        const rank = Math.floor(i / 2);
+        x = leftSide ? 68 + rank * 26 : GAME_WIDTH - 68 - rank * 26;
+        y = -30 - rank * 50;
+        pattern = 'converge';
       }
-      this.spawnEnemyTracked('fokker', x, y, fid, hpMult, spdMult);
+
+      this.spawnEnemyTracked('fokker', x, y, fid, hpMult, spdMult, pattern, phase);
     }
   }
 
@@ -1036,7 +1116,14 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private handleEnemyKilled(x: number, y: number, isGround: boolean, starDrop: number, formationId: number): void {
+  private handleEnemyKilled(
+    x: number,
+    y: number,
+    isGround: boolean,
+    starDrop: number,
+    formationId: number,
+    archetype?: EnemyArchetype
+  ): void {
     activeRun.enemiesKilled++;
     this.pools.spawnExplosion(x, y, isGround);
     this.triggerLightFlash(x, y, isGround ? 260 : 190, 0xff8c2b, isGround ? 0.42 : 0.28);
@@ -1044,7 +1131,11 @@ export class GameScene extends Phaser.Scene {
 
     if (isGround) {
       const biome = this.stageDef.biome;
-      if (biome === 'city_marne' || biome === 'city_london' || biome === 'volcano' || biome === 'ruhr_night') {
+      const isNavalUnit = archetype === 'destroyer' || archetype === 'uboot';
+      if (
+        !isNavalUnit &&
+        (biome === 'city_marne' || biome === 'city_london' || biome === 'volcano' || biome === 'ruhr_night')
+      ) {
         this.pools.spawnCrater(x, y);
       }
       this.hitstopTimer = 0.03;
@@ -1374,7 +1465,7 @@ export class GameScene extends Phaser.Scene {
             b.deactivate();
             consumed = true;
             if (res.killed) {
-              this.handleEnemyKilled(e.x, e.y, e.isGround, e.starDrop, e.formationId);
+              this.handleEnemyKilled(e.x, e.y, e.isGround, e.starDrop, e.formationId, e.archetype);
             }
             break;
           }

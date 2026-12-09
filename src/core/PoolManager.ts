@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT } from '../config/constants';
 import { Bullet } from '../entities/Bullet';
-import { Enemy, EnemyArchetype } from '../entities/Enemy';
+import { Enemy, EnemyArchetype, FlightPattern } from '../entities/Enemy';
 import { PowerUpKind, PowerUpPickup } from '../entities/PowerUpPickup';
 import { RescuePickup } from '../entities/RescuePickup';
 import { StarPickup } from '../entities/StarPickup';
@@ -134,12 +134,14 @@ export class PoolManager {
     y: number,
     formationId = 0,
     hpMult = 1.0,
-    bulletSpeedMult = 1.0
+    bulletSpeedMult = 1.0,
+    flightPattern: FlightPattern = 'sine',
+    flightPhase = 0
   ): Enemy | null {
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (!e.active) {
-        e.spawn(archetype, x, y, formationId, hpMult, bulletSpeedMult);
+        e.spawn(archetype, x, y, formationId, hpMult, bulletSpeedMult, flightPattern, flightPhase);
         return e;
       }
     }
