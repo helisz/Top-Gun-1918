@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, getSafeAreaInsets } from '../config/constants';
 import { createCrispText, setupLogicalCamera } from '../config/render';
-import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
+import { BrassButtonHandle, createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
 export interface HudSnapshot {
   hp: number;
@@ -10,11 +10,26 @@ export interface HudSnapshot {
   bombs: number;
   shields: number;
   shieldActive: boolean;
+  shieldTimer?: number;
+  shieldMax?: number;
   overdriveActive: boolean;
+  overdriveTimer?: number;
+  overdriveMax?: number;
+  wingmanTimer?: number;
+  wingmanMax?: number;
   combo: number;
   phase: number; // 1..5
   bossName?: string;
   bossHpRatio?: number; // 0..1 when boss active
+  bossPartsAlive?: number;
+  bossPartsTotal?: number;
+}
+
+export interface MerchantSnapshot {
+  totalStars: number;
+  hpRatio?: number;
+  bombs?: number;
+  shields?: number;
 }
 
 export interface VictorySnapshot {
@@ -24,23 +39,54 @@ export interface VictorySnapshot {
   unlockedCardName?: string | null;
 }
 
+interface BuffBarUI {
+  key: 'overdrive' | 'shield' | 'wingman';
+  container: Phaser.GameObjects.Container;
+  fill: Phaser.GameObjects.Rectangle;
+  timeText: Phaser.GameObjects.Text;
+  maxWidth: number;
+}
+
+interface MerchantRowUI {
+  id: string;
+  baseLabel: string;
+  cost: number;
+  handle: BrassButtonHandle;
+}
+
 export class HudScene extends Phaser.Scene {
   private hpFill!: Phaser.GameObjects.Rectangle;
   private hpText!: Phaser.GameObjects.Text;
   private starText!: Phaser.GameObjects.Text;
   private comboText!: Phaser.GameObjects.Text;
+
+  private bannerGroup!: Phaser.GameObjects.Container;
   private bannerText!: Phaser.GameObjects.Text;
 
   private phaseBadgeText!: Phaser.GameObjects.Text;
   private bossBarGroup!: Phaser.GameObjects.Container;
   private bossBarFill!: Phaser.GameObjects.Rectangle;
   private bossBarName!: Phaser.GameObjects.Text;
+  private bossPartsText!: Phaser.GameObjects.Text;
+
+  private buffBars: BuffBarUI[] = [];
+  private buffStartY = 0;
 
   private lowHpBorder!: Phaser.GameObjects.Rectangle;
   private slowMoOverlay!: Phaser.GameObjects.Rectangle;
-  private slowMoSkillGroup!: Phaser.GameObjects.Container;
-  private bombLabel!: Phaser.GameObjects.Text;
-  private shieldLabel!: Phaser.GameObjects.Text;
+  private slowMoHintPill!: Phaser.GameObjects.Container;
+
+  // Always-visible tactical brass skill medallions (bottom-left Shield, bottom-right Bomb)
+  private shieldMedallion!: Phaser.GameObjects.Container;
+  private shieldCountText!: Phaser.GameObjects.Text;
+  private shieldRingActive!: Phaser.GameObjects.Arc;
+  private bombMedallion!: Phaser.GameObjects.Container;
+  private bombCountText!: Phaser.GameObjects.Text;
+
+  private lastBombs = 2;
+  private lastShields = 2;
+  private lastShieldActive = false;
+  private slowMoActive = false;
 
   private pauseOverlay!: Phaser.GameObjects.Container;
   private failOverlay!: Phaser.GameObjects.Container;
@@ -49,6 +95,7 @@ export class HudScene extends Phaser.Scene {
 
   private merchantOverlay!: Phaser.GameObjects.Container;
   private merchantStarText!: Phaser.GameObjects.Text;
+  private merchantRows: MerchantRowUI[] = [];
 
   private victoryOverlay!: Phaser.GameObjects.Container;
   private victoryBodyText!: Phaser.GameObjects.Text;
@@ -64,7 +111,8 @@ export class HudScene extends Phaser.Scene {
     setupLogicalCamera(this.cameras.main, true);
     const safe = getSafeAreaInsets(this.game.canvas);
     const topY = safe.top + 14;
-    const bottomY = GAME_HEIGHT - safe.bottom - 76;
+    const bottomY = GAME_HEIGHT - safe.bottom - 68;
+    this.buffStartY = topY + 66;
 
     this.lowHpBorder = this.add
       .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 8, GAME_HEIGHT - 8)
@@ -84,7 +132,6 @@ export class HudScene extends Phaser.Scene {
     });
 
     this.hpFill = this.add.rectangle(17, topY + 5, 170, 14, 0x52b788, 1).setOrigin(0, 0);
-    // Aviation gauge tick marks
     const ticks = this.add.graphics();
     ticks.lineStyle(1, 0x141210, 0.45);
     for (let tx = 50; tx < 180; tx += 34) {
@@ -103,18 +150,21 @@ export class HudScene extends Phaser.Scene {
     const starPill = createBrassPill(this, 62, topY + 42, 98, 24, '★ 0', '#ffd166', '14px');
     this.starText = starPill.label;
 
-    // Top-center: Riveted 5-Phase Pill OR Boss HP Gauge
+    // Live Buff Countdown Bars (stacked dynamically below Star pill)
+    this.buildBuffBars();
+
+    // Top-center: Riveted 5-Phase Pill OR Boss HP Gauge + Multi-Part Pips
     const phasePill = createBrassPill(this, GAME_WIDTH / 2, topY + 14, 126, 26, 'PHASE 1 / 5', '#f4e4c1', '13px');
     this.phaseBadgeText = phasePill.label;
 
     this.bossBarGroup = this.add.container(0, 0).setVisible(false);
-    const bPanel = createBrassPanel(this, GAME_WIDTH / 2, topY + 28, 232, 20, {
+    const bPanel = createBrassPanel(this, GAME_WIDTH / 2, topY + 28, 236, 20, {
       fill: 0x1f1010,
       border: 0xff595e,
       rivets: false,
     });
     this.bossBarFill = this.add
-      .rectangle(GAME_WIDTH / 2 - 110, topY + 28, 220, 10, 0xe63946)
+      .rectangle(GAME_WIDTH / 2 - 112, topY + 28, 224, 10, 0xe63946)
       .setOrigin(0, 0.5);
     this.bossBarName = createCrispText(this, GAME_WIDTH / 2, topY + 9, 'BOSS', {
       fontFamily: 'monospace',
@@ -124,7 +174,15 @@ export class HudScene extends Phaser.Scene {
       stroke: '#141210',
       strokeThickness: 3,
     }).setOrigin(0.5);
-    this.bossBarGroup.add([bPanel, this.bossBarFill, this.bossBarName]);
+    this.bossPartsText = createCrispText(this, GAME_WIDTH / 2, topY + 45, '', {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#ff9b85',
+      stroke: '#141210',
+      strokeThickness: 3,
+    }).setOrigin(0.5);
+    this.bossBarGroup.add([bPanel, this.bossBarFill, this.bossBarName, this.bossPartsText]);
 
     // Top-right: Riveted Brass Pause Button (44x44) + Combo
     createBrassButton(
@@ -148,64 +206,39 @@ export class HudScene extends Phaser.Scene {
       strokeThickness: 4,
     }).setOrigin(1, 0);
 
-    // Announcement banner
-    this.bannerText = createCrispText(this, GAME_WIDTH / 2, 235, '', {
-        fontFamily: 'monospace',
-        fontSize: '22px',
-        fontStyle: 'bold',
-        color: '#ffd166',
-        stroke: '#1a1714',
-        strokeThickness: 6,
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setAlpha(0);
+    // Ribbon-backed Announcement Banner
+    this.bannerGroup = this.add.container(GAME_WIDTH / 2, 232).setAlpha(0);
+    const bannerBg = this.add.graphics();
+    bannerBg.fillStyle(0x16120e, 0.84);
+    bannerBg.fillRoundedRect(-210, -21, 420, 42, 8);
+    bannerBg.lineStyle(1.5, 0xd4a359, 0.92);
+    bannerBg.strokeRoundedRect(-210, -21, 420, 42, 8);
+    this.bannerText = createCrispText(this, 0, 0, '', {
+      fontFamily: 'sans-serif',
+      fontSize: '19px',
+      fontStyle: 'bold',
+      color: '#ffd166',
+      stroke: '#141210',
+      strokeThickness: 4,
+      align: 'center',
+    }).setOrigin(0.5);
+    this.bannerGroup.add([bannerBg, this.bannerText]);
 
-    // Release Slow-Mo quick skill buttons
-    this.slowMoSkillGroup = this.add.container(0, 0).setVisible(false);
-    const shieldBtn = this.add
-      .circle(86, bottomY, 44, 0x1d3557, 0.88)
-      .setStrokeStyle(3, 0x90e0ef)
-      .setInteractive({ useHandCursor: true });
-    this.shieldLabel = createCrispText(this, 86, bottomY, 'SHIELD\nx2', {
-        fontFamily: 'monospace',
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#e0fbfc',
-        align: 'center',
-      })
-      .setOrigin(0.5);
-    shieldBtn.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
-      ev.stopPropagation();
-      this.game.events.emit('game:useShield');
-    });
+    // Always-visible Brass Tactical Skill Medallions (Shield left, Bomb right)
+    this.buildSkillMedallions(bottomY);
 
-    const bombBtn = this.add
-      .circle(GAME_WIDTH - 86, bottomY, 44, 0x7f291c, 0.88)
-      .setStrokeStyle(3, 0xffb703)
-      .setInteractive({ useHandCursor: true });
-    this.bombLabel = createCrispText(this, GAME_WIDTH - 86, bottomY, 'BOMB\nx2', {
-        fontFamily: 'monospace',
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#fff3b0',
-        align: 'center',
-      })
-      .setOrigin(0.5);
-    bombBtn.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
-      ev.stopPropagation();
-      this.game.events.emit('game:useBomb');
-    });
-
-    const slowHint = createCrispText(this, GAME_WIDTH / 2, bottomY, '0.25x BULLET TIME', {
-        fontFamily: 'monospace',
-        fontSize: '13px',
-        color: '#90e0ef',
-        stroke: '#000',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5);
-    this.slowMoSkillGroup.add([shieldBtn, this.shieldLabel, bombBtn, this.bombLabel, slowHint]);
+    // Slow-Mo center indicator pill
+    const slowPill = createBrassPill(
+      this,
+      GAME_WIDTH / 2,
+      bottomY,
+      206,
+      30,
+      '0.25x 子弹时间 · 点击释放技能',
+      '#90e0ef',
+      '12px'
+    );
+    this.slowMoHintPill = slowPill.container.setVisible(false);
 
     this.buildPauseOverlay();
     this.buildFailOverlay();
@@ -233,10 +266,158 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
+  private buildBuffBars(): void {
+    const specs: Array<{ key: 'overdrive' | 'shield' | 'wingman'; label: string; color: number; textHex: string }> = [
+      { key: 'overdrive', label: '⚡过载', color: 0xffb703, textHex: '#ffd166' },
+      { key: 'shield', label: '🛡护盾', color: 0x4cc9f0, textHex: '#90e0ef' },
+      { key: 'wingman', label: '✈僚机', color: 0x52b788, textHex: '#95d5b2' },
+    ];
+    this.buffBars = [];
+    for (const sp of specs) {
+      const c = this.add.container(14, this.buffStartY).setVisible(false);
+      const bg = this.add.graphics();
+      bg.fillStyle(0x14120e, 0.84);
+      bg.fillRoundedRect(0, 0, 148, 20, 6);
+      bg.lineStyle(1, sp.color, 0.8);
+      bg.strokeRoundedRect(0, 0, 148, 20, 6);
+
+      const lbl = createCrispText(this, 6, 10, sp.label, {
+        fontFamily: 'sans-serif',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: sp.textHex,
+      }).setOrigin(0, 0.5);
+
+      const barTrack = this.add.rectangle(52, 10, 60, 7, 0x26221c).setOrigin(0, 0.5);
+      const fill = this.add.rectangle(52, 10, 60, 7, sp.color).setOrigin(0, 0.5);
+      const timeText = createCrispText(this, 142, 10, '0.0s', {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#f4e4c1',
+      }).setOrigin(1, 0.5);
+
+      c.add([bg, lbl, barTrack, fill, timeText]);
+      this.buffBars.push({ key: sp.key, container: c, fill, timeText, maxWidth: 60 });
+    }
+  }
+
+  private buildSkillMedallions(bottomY: number): void {
+    // Bottom-Left: Shield Brass Medallion
+    this.shieldMedallion = this.add.container(64, bottomY).setScale(0.86).setAlpha(0.76);
+    const sGfx = this.add.graphics();
+    sGfx.fillStyle(0x000000, 0.4);
+    sGfx.fillCircle(0, 3, 38);
+    sGfx.fillStyle(0x162b44, 0.94);
+    sGfx.fillCircle(0, 0, 36);
+    sGfx.lineStyle(3, 0xd4a359, 1);
+    sGfx.strokeCircle(0, 0, 36);
+    sGfx.lineStyle(1.5, 0x90e0ef, 0.85);
+    sGfx.strokeCircle(0, 0, 30);
+    // Vector WWI Shield emblem
+    sGfx.fillStyle(0x4cc9f0, 0.92);
+    sGfx.fillRoundedRect(-11, -14, 22, 18, 4);
+    sGfx.fillTriangle(-11, 2, 11, 2, 0, 15);
+    sGfx.lineStyle(1.5, 0xe0fbfc, 1);
+    sGfx.strokeRoundedRect(-11, -14, 22, 18, 4);
+
+    this.shieldRingActive = this.add
+      .arc(0, 0, 41, 0, 360, false, 0x4cc9f0, 0)
+      .setStrokeStyle(3, 0x90e0ef, 0.95)
+      .setVisible(false);
+
+    const sTag = createCrispText(this, 0, 22, '护盾', {
+      fontFamily: 'sans-serif',
+      fontSize: '10px',
+      fontStyle: 'bold',
+      color: '#e0fbfc',
+      stroke: '#0d1b2a',
+      strokeThickness: 2,
+    }).setOrigin(0.5);
+
+    const sBadgeBg = this.add.circle(26, -24, 13, 0x1a1510, 0.96).setStrokeStyle(1.5, 0xffd166);
+    this.shieldCountText = createCrispText(this, 26, -24, 'x2', {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#ffd166',
+    }).setOrigin(0.5);
+
+    const sHit = this.add.circle(0, 0, 40, 0x000000, 0).setInteractive({ useHandCursor: true });
+    sHit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+      ev.stopPropagation();
+      this.game.events.emit('game:useShield');
+    });
+
+    this.shieldMedallion.add([sGfx, this.shieldRingActive, sTag, sBadgeBg, this.shieldCountText, sHit]);
+
+    // Bottom-Right: Aerial Bomb Brass Medallion
+    this.bombMedallion = this.add.container(GAME_WIDTH - 64, bottomY).setScale(0.86).setAlpha(0.76);
+    const bGfx = this.add.graphics();
+    bGfx.fillStyle(0x000000, 0.4);
+    bGfx.fillCircle(0, 3, 38);
+    bGfx.fillStyle(0x5c1d16, 0.94);
+    bGfx.fillCircle(0, 0, 36);
+    bGfx.lineStyle(3, 0xd4a359, 1);
+    bGfx.strokeCircle(0, 0, 36);
+    bGfx.lineStyle(1.5, 0xffb703, 0.85);
+    bGfx.strokeCircle(0, 0, 30);
+    // Vector WWI Aerial Bomb emblem
+    bGfx.fillStyle(0xffd166, 0.95);
+    bGfx.fillEllipse(0, 1, 16, 22);
+    bGfx.fillStyle(0xe63946, 1);
+    bGfx.fillRect(-7, -14, 14, 5);
+    bGfx.fillStyle(0xfff3b0, 1);
+    bGfx.fillTriangle(-5, -14, 5, -14, 0, -20);
+    bGfx.fillRect(-8, 10, 16, 4);
+
+    const bTag = createCrispText(this, 0, 22, '航弹', {
+      fontFamily: 'sans-serif',
+      fontSize: '10px',
+      fontStyle: 'bold',
+      color: '#fff3b0',
+      stroke: '#2b0d09',
+      strokeThickness: 2,
+    }).setOrigin(0.5);
+
+    const bBadgeBg = this.add.circle(-26, -24, 13, 0x1a1510, 0.96).setStrokeStyle(1.5, 0xffd166);
+    this.bombCountText = createCrispText(this, -26, -24, 'x2', {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#ffd166',
+    }).setOrigin(0.5);
+
+    const bHit = this.add.circle(0, 0, 40, 0x000000, 0).setInteractive({ useHandCursor: true });
+    bHit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+      ev.stopPropagation();
+      this.game.events.emit('game:useBomb');
+    });
+
+    this.bombMedallion.add([bGfx, bTag, bBadgeBg, this.bombCountText, bHit]);
+  }
+
+  private refreshSkillMedallionStyle(): void {
+    const baseScale = this.slowMoActive ? 1.06 : 0.86;
+    const baseAlpha = this.slowMoActive ? 1.0 : 0.76;
+
+    const shieldAvailable = this.lastShields > 0 || this.lastShieldActive;
+    this.shieldMedallion.setScale(baseScale).setAlpha(shieldAvailable ? baseAlpha : 0.34);
+    this.shieldRingActive.setVisible(this.lastShieldActive);
+
+    const bombAvailable = this.lastBombs > 0;
+    this.bombMedallion.setScale(baseScale).setAlpha(bombAvailable ? baseAlpha : 0.34);
+  }
+
   private onViewportResized(): void {
     setupLogicalCamera(this.cameras.main, true);
+    const safe = getSafeAreaInsets(this.game.canvas);
+    const bottomY = GAME_HEIGHT - safe.bottom - 68;
     this.lowHpBorder.setPosition(GAME_WIDTH / 2, GAME_HEIGHT / 2).setSize(GAME_WIDTH - 8, GAME_HEIGHT - 8);
     this.slowMoOverlay.setPosition(GAME_WIDTH / 2, GAME_HEIGHT / 2).setSize(GAME_WIDTH, GAME_HEIGHT);
+    this.shieldMedallion.setPosition(64, bottomY);
+    this.bombMedallion.setPosition(GAME_WIDTH - 64, bottomY);
+    this.slowMoHintPill.setPosition(GAME_WIDTH / 2, bottomY);
   }
 
   private buildPauseOverlay(): void {
@@ -367,19 +548,21 @@ export class HudScene extends Phaser.Scene {
       { id: 'overdrive', label: 'Boss战过载弹药 (开局 8s)', cost: 55, dy: 92 },
     ];
 
+    this.merchantRows = [];
     const nodes: Phaser.GameObjects.GameObject[] = [dim, card, title, this.merchantStarText];
     for (const it of items) {
       const btn = createBrassButton(
         this,
         GAME_WIDTH / 2,
         GAME_HEIGHT / 2 + it.dy,
-        388,
+        396,
         54,
         `${it.label}  —  ★ ${it.cost}`,
         'slate',
         () => this.game.events.emit('game:merchantBuy', { id: it.id, cost: it.cost }),
         '14px'
       );
+      this.merchantRows.push({ id: it.id, baseLabel: it.label, cost: it.cost, handle: btn });
       nodes.push(btn.container);
     }
 
@@ -458,14 +641,50 @@ export class HudScene extends Phaser.Scene {
     this.hpText.setText(`HP ${Math.ceil(data.hp)}/${data.maxHp}`);
     this.starText.setText(`★ ${data.stars}`);
     this.comboText.setText(data.combo > 1 ? `CHAIN x${data.combo}` : '');
-    this.bombLabel.setText(`BOMB\nx${data.bombs}`);
-    this.shieldLabel.setText(data.shieldActive ? 'SHIELD\nON' : `SHIELD\nx${data.shields}`);
 
+    // Update always-visible skill medallions
+    this.lastBombs = data.bombs;
+    this.lastShields = data.shields;
+    this.lastShieldActive = data.shieldActive;
+    this.bombCountText.setText(`x${data.bombs}`);
+    this.shieldCountText.setText(data.shieldActive ? 'ON' : `x${data.shields}`);
+    this.refreshSkillMedallionStyle();
+
+    // Update stacked live buff countdown bars
+    const timers: Record<'overdrive' | 'shield' | 'wingman', { t: number; max: number }> = {
+      overdrive: { t: data.overdriveTimer ?? 0, max: data.overdriveMax ?? 6 },
+      shield: { t: data.shieldTimer ?? 0, max: data.shieldMax ?? 5 },
+      wingman: { t: data.wingmanTimer ?? 0, max: data.wingmanMax ?? 10 },
+    };
+    let stackIdx = 0;
+    for (const bar of this.buffBars) {
+      const info = timers[bar.key];
+      if (info.t > 0.05) {
+        const frac = Phaser.Math.Clamp(info.t / Math.max(0.1, info.max), 0, 1);
+        const blinkAlpha = info.t < 2.0 ? (Math.floor(info.t * 8) % 2 === 0 ? 0.55 : 1) : 1;
+        bar.container.setVisible(true).setY(this.buffStartY + stackIdx * 24).setAlpha(blinkAlpha);
+        bar.fill.setDisplaySize(bar.maxWidth * frac, 7);
+        bar.timeText.setText(`${info.t.toFixed(1)}s`);
+        stackIdx++;
+      } else {
+        bar.container.setVisible(false);
+      }
+    }
+
+    // Update Phase Pill OR Boss HP + Multi-Part Pips
     if (data.bossName && typeof data.bossHpRatio === 'number' && data.bossHpRatio > 0) {
       this.phaseBadgeText.parentContainer?.setVisible(false);
       this.bossBarGroup.setVisible(true);
       this.bossBarName.setText(data.bossName);
-      this.bossBarFill.setDisplaySize(220 * Phaser.Math.Clamp(data.bossHpRatio, 0, 1), 10);
+      this.bossBarFill.setDisplaySize(224 * Phaser.Math.Clamp(data.bossHpRatio, 0, 1), 10);
+      const total = data.bossPartsTotal ?? 0;
+      const alive = data.bossPartsAlive ?? 0;
+      if (total > 0) {
+        const pips = '●'.repeat(alive) + '○'.repeat(Math.max(0, total - alive));
+        this.bossPartsText.setText(`可拆解部件  ${pips}  (${alive}/${total})`);
+      } else {
+        this.bossPartsText.setText('');
+      }
     } else {
       this.bossBarGroup.setVisible(false);
       this.phaseBadgeText.parentContainer?.setVisible(true);
@@ -480,18 +699,21 @@ export class HudScene extends Phaser.Scene {
     if (this.pauseOverlay.visible || this.failOverlay.visible || this.merchantOverlay.visible || this.victoryOverlay.visible) {
       return;
     }
+    this.slowMoActive = active;
     this.slowMoOverlay.setVisible(active);
-    this.slowMoSkillGroup.setVisible(active);
+    this.slowMoHintPill.setVisible(active);
+    this.refreshSkillMedallionStyle();
   }
 
   private onBanner(message: string): void {
-    this.tweens.killTweensOf(this.bannerText);
-    this.bannerText.setText(message).setAlpha(1).setY(235);
+    this.tweens.killTweensOf(this.bannerGroup);
+    this.bannerText.setText(message);
+    this.bannerGroup.setAlpha(1).setY(232);
     this.tweens.add({
-      targets: this.bannerText,
-      y: 195,
+      targets: this.bannerGroup,
+      y: 192,
       alpha: 0,
-      duration: 1200,
+      duration: 1350,
       ease: 'Cubic.easeOut',
     });
   }
@@ -499,29 +721,66 @@ export class HudScene extends Phaser.Scene {
   private onPause(paused: boolean): void {
     this.pauseOverlay.setVisible(paused);
     if (paused) {
+      this.slowMoActive = false;
       this.slowMoOverlay.setVisible(false);
-      this.slowMoSkillGroup.setVisible(false);
+      this.slowMoHintPill.setVisible(false);
+      this.refreshSkillMedallionStyle();
     }
   }
 
   private onGameOver(payload: { stars: number; phase: number }): void {
+    this.slowMoActive = false;
     this.slowMoOverlay.setVisible(false);
-    this.slowMoSkillGroup.setVisible(false);
+    this.slowMoHintPill.setVisible(false);
+    this.refreshSkillMedallionStyle();
     this.failStarsText.setText(`当前阶段：Phase ${payload.phase} / 5   •   已收集：★ ${payload.stars}`);
     this.failAdvanceGroup.setVisible(payload.phase < 5);
     this.failOverlay.setVisible(true);
   }
 
-  private onMerchantOpen(payload: { totalStars: number }): void {
+  private onMerchantOpen(payload: MerchantSnapshot): void {
+    this.slowMoActive = false;
     this.slowMoOverlay.setVisible(false);
-    this.slowMoSkillGroup.setVisible(false);
-    this.merchantStarText.setText(`可用星星（局内+机库）：★ ${payload.totalStars}`);
+    this.slowMoHintPill.setVisible(false);
+    this.refreshSkillMedallionStyle();
+
+    const stars = payload.totalStars;
+    const isFullHp = (payload.hpRatio ?? 0) >= 0.99;
+    const bombs = payload.bombs ?? this.lastBombs;
+    const shields = payload.shields ?? this.lastShields;
+
+    this.merchantStarText.setText(`可用星星（局内+机库）：★ ${stars}`);
+
+    for (const row of this.merchantRows) {
+      const canAfford = stars >= row.cost;
+      if (row.id === 'repair') {
+        if (isFullHp) {
+          row.handle.label.setText('紧急满血维修  —  已满血 ✓');
+          row.handle.container.setAlpha(0.42);
+        } else {
+          row.handle.label.setText(`${row.baseLabel}  —  ★ ${row.cost}`);
+          row.handle.container.setAlpha(canAfford ? 1.0 : 0.42);
+        }
+      } else if (row.id === 'shield') {
+        row.handle.label.setText(`偏转护盾 +1 (当前×${shields})  —  ★ ${row.cost}`);
+        row.handle.container.setAlpha(canAfford ? 1.0 : 0.42);
+      } else if (row.id === 'bomb') {
+        row.handle.label.setText(`高爆航弹 +1 (当前×${bombs})  —  ★ ${row.cost}`);
+        row.handle.container.setAlpha(canAfford ? 1.0 : 0.42);
+      } else {
+        row.handle.label.setText(`${row.baseLabel}  —  ★ ${row.cost}`);
+        row.handle.container.setAlpha(canAfford ? 1.0 : 0.42);
+      }
+    }
+
     this.merchantOverlay.setVisible(true);
   }
 
   private onVictory(v: VictorySnapshot): void {
+    this.slowMoActive = false;
     this.slowMoOverlay.setVisible(false);
-    this.slowMoSkillGroup.setVisible(false);
+    this.slowMoHintPill.setVisible(false);
+    this.refreshSkillMedallionStyle();
     const m = v.medals;
     const cardLine = v.unlockedCardName ? `\n🃏 获得王牌卡牌：【${v.unlockedCardName}】` : '';
     this.victoryBodyText.setText(

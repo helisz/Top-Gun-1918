@@ -1,11 +1,20 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT } from '../config/constants';
+import { createCrispText } from '../config/render';
 import { TEXTURES } from '../visuals/TextureFactory';
 
 export type PowerUpKind = 'overdrive' | 'repair' | 'wingman';
 
+const KIND_META: Record<PowerUpKind, { tex: string; halo: number; label: string; labelColor: string }> = {
+  overdrive: { tex: TEXTURES.POWERUP_OVERDRIVE, halo: 0xffb703, label: '过载', labelColor: '#ffd166' },
+  repair: { tex: TEXTURES.POWERUP_REPAIR, halo: 0x52b788, label: '维修', labelColor: '#95d5b2' },
+  wingman: { tex: TEXTURES.POWERUP_WINGMAN, halo: 0x4cc9f0, label: '僚机', labelColor: '#90e0ef' },
+};
+
 export class PowerUpPickup {
   public readonly sprite: Phaser.GameObjects.Image;
+  public readonly halo: Phaser.GameObjects.Arc;
+  public readonly label: Phaser.GameObjects.Text;
   public active = false;
   public kind: PowerUpKind = 'overdrive';
   public x = 0;
@@ -13,9 +22,27 @@ export class PowerUpPickup {
   private age = 0;
 
   constructor(scene: Phaser.Scene) {
+    this.halo = scene.add
+      .arc(-100, -100, 22, 0, 360, false, 0xffb703, 0.16)
+      .setStrokeStyle(2, 0xffb703, 0.8)
+      .setDepth(DEPTH.PICKUPS - 1)
+      .setVisible(false);
+
     this.sprite = scene.add
       .image(-100, -100, TEXTURES.POWERUP_OVERDRIVE)
       .setDepth(DEPTH.PICKUPS)
+      .setVisible(false);
+
+    this.label = createCrispText(scene, -100, -100, '', {
+      fontFamily: 'sans-serif',
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: '#ffd166',
+      stroke: '#141210',
+      strokeThickness: 3,
+    })
+      .setOrigin(0.5, 0)
+      .setDepth(DEPTH.PICKUPS + 1)
       .setVisible(false);
   }
 
@@ -25,26 +52,29 @@ export class PowerUpPickup {
     this.x = x;
     this.y = y;
     this.age = 0;
-    const tex =
-      kind === 'overdrive'
-        ? TEXTURES.POWERUP_OVERDRIVE
-        : kind === 'wingman'
-          ? TEXTURES.POWERUP_WINGMAN
-          : TEXTURES.POWERUP_REPAIR;
-    this.sprite.setTexture(tex).setPosition(x, y).setVisible(true);
+    const meta = KIND_META[kind];
+    this.halo
+      .setFillStyle(meta.halo, 0.16)
+      .setStrokeStyle(2, meta.halo, 0.85)
+      .setPosition(x, y)
+      .setVisible(true);
+    this.sprite.setTexture(meta.tex).setPosition(x, y).setVisible(true);
+    this.label.setText(meta.label).setColor(meta.labelColor).setPosition(Math.round(x), Math.round(y + 18)).setVisible(true);
   }
 
   public update(dtSec: number, playerX: number, playerY: number, playerAlive: boolean): PowerUpKind | null {
     if (!this.active) return null;
     this.age += dtSec;
     this.y += 78 * dtSec;
-    this.sprite.setPosition(this.x, this.y);
-    this.sprite.setScale(0.95 + Math.sin(this.age * 8) * 0.08);
+    const pulse = 0.95 + Math.sin(this.age * 8) * 0.08;
+    this.sprite.setPosition(this.x, this.y).setScale(pulse);
+    this.halo.setPosition(this.x, this.y).setScale(1.0 + Math.sin(this.age * 6) * 0.18);
+    this.label.setPosition(Math.round(this.x), Math.round(this.y + 19));
 
     if (playerAlive) {
       const dx = playerX - this.x;
       const dy = playerY - this.y;
-      if (dx * dx + dy * dy <= 34 * 34) {
+      if (dx * dx + dy * dy <= 36 * 36) {
         const picked = this.kind;
         this.deactivate();
         return picked;
@@ -60,5 +90,7 @@ export class PowerUpPickup {
   public deactivate(): void {
     this.active = false;
     this.sprite.setVisible(false);
+    this.halo.setVisible(false);
+    this.label.setVisible(false);
   }
 }

@@ -50,6 +50,9 @@ export class GameScene extends Phaser.Scene {
   private telegraphGfx!: Phaser.GameObjects.Graphics;
   private debugGfx!: Phaser.GameObjects.Graphics;
   private debugLabels: Phaser.GameObjects.Text[] = [];
+  private sosArrowText!: Phaser.GameObjects.Text;
+  private rescueLabels: Phaser.GameObjects.Text[] = [];
+  private hudSyncAccum = 0;
 
   private stageDef!: StageDef;
   private combo = 0;
@@ -187,7 +190,11 @@ export class GameScene extends Phaser.Scene {
     for (const b of this.pools.enemyBullets) this.worldCam.ignore(b.sprite);
     for (const s of this.pools.stars) this.worldCam.ignore(s.sprite);
     for (const r of this.pools.rescues) this.worldCam.ignore(r.sprite);
-    for (const p of this.pools.powerUps) this.worldCam.ignore(p.sprite);
+    for (const p of this.pools.powerUps) {
+      this.worldCam.ignore(p.sprite);
+      this.worldCam.ignore(p.halo);
+      this.worldCam.ignore(p.label);
+    }
     for (const e of this.pools.enemies) {
       this.worldCam.ignore(e.rig.body);
       if (e.rig.turret) this.worldCam.ignore(e.rig.turret);
@@ -197,9 +204,39 @@ export class GameScene extends Phaser.Scene {
     this.worldCam.ignore(this.pools.getVfxSprites());
     this.actionCam.ignore(this.pools.getCraterSprites());
 
-    // 4. Graphics layers for telegraphs, hoist rings, & DevMenu overlays
+    // 4. Graphics layers for telegraphs, hoist rings, Rescue SOS indicators & DevMenu overlays
     this.telegraphGfx = this.add.graphics().setDepth(DEPTH.TELEGRAPHS);
     this.worldCam.ignore(this.telegraphGfx);
+
+    this.sosArrowText = createCrispText(this, GAME_WIDTH / 2, 74, '▼ SOS 友军待救', {
+      fontFamily: 'sans-serif',
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#95d5b2',
+      backgroundColor: 'rgba(18, 34, 24, 0.85)',
+      padding: { x: 6, y: 3 },
+    })
+      .setOrigin(0.5, 0)
+      .setDepth(DEPTH.TELEGRAPHS + 2)
+      .setVisible(false);
+    this.worldCam.ignore(this.sosArrowText);
+
+    this.rescueLabels = [];
+    for (let i = 0; i < 4; i++) {
+      const rl = createCrispText(this, -100, -100, 'SOS', {
+        fontFamily: 'monospace',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#95d5b2',
+        stroke: '#102117',
+        strokeThickness: 3,
+      })
+        .setOrigin(0.5, 1)
+        .setDepth(DEPTH.TELEGRAPHS + 2)
+        .setVisible(false);
+      this.worldCam.ignore(rl);
+      this.rescueLabels.push(rl);
+    }
 
     this.debugGfx = this.add.graphics().setDepth(DEPTH.DEBUG_OVERLAY);
     this.worldCam.ignore(this.debugGfx);
@@ -380,9 +417,7 @@ export class GameScene extends Phaser.Scene {
     if (phaseCfg.kind === 'merchant') {
       this.merchantActive = true;
       this.time.delayedCall(400, () => {
-        this.game.events.emit('hud:merchant', {
-          totalStars: saveManager.get().stars + activeRun.starsCollected,
-        });
+        this.emitMerchantState();
       });
     } else if (phaseCfg.kind === 'boss') {
       const diff = DIFFICULTY_MULT[activeRun.difficulty];
@@ -392,6 +427,15 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.emitHud();
+  }
+
+  private emitMerchantState(): void {
+    this.game.events.emit('hud:merchant', {
+      totalStars: saveManager.get().stars + activeRun.starsCollected,
+      hpRatio: this.player.hp / Math.max(1, this.player.maxHp),
+      bombs: this.player.bombs,
+      shields: this.player.shieldCharges,
+    });
   }
 
   private retryCurrentPhaseNoPenalty(): void {
@@ -419,6 +463,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleMerchantBuy(payload: { id: string; cost: number }): void {
+    if (payload.id === 'repair' && this.player.hp >= this.player.maxHp) {
+      return;
+    }
     const totalAvail = saveManager.get().stars + activeRun.starsCollected;
     if (totalAvail < payload.cost) {
       audioManager.playPlayerHurt();
@@ -447,9 +494,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.emitHud();
-    this.game.events.emit('hud:merchant', {
-      totalStars: saveManager.get().stars + activeRun.starsCollected,
-    });
+    this.emitMerchantState();
   }
 
   private handleMerchantDone(): void {
@@ -762,6 +807,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private emitHud(): void {
+    const bossPartsTotal = this.boss.active ? this.boss.parts.length : 0;
+    const bossPartsAlive = this.boss.active ? this.boss.parts.filter((p) => !p.destroyed).length : 0;
     this.game.events.emit('hud:update', {
       hp: this.player.hp,
       maxHp: this.player.maxHp,
@@ -769,11 +816,41 @@ export class GameScene extends Phaser.Scene {
       bombs: this.player.bombs,
       shields: this.player.shieldCharges,
       shieldActive: this.player.shieldTimer > 0,
+      shieldTimer: this.player.shieldTimer,
+      shieldMax: this.player.shieldDuration,
       overdriveActive: this.player.overdriveTimer > 0,
+      overdriveTimer: this.player.overdriveTimer,
+      overdriveMax: 6.0,
+      wingmanTimer: this.player.wingmanTimer,
+      wingmanMax: 10.0,
       combo: this.combo,
       phase: activeRun.currentPhase,
       bossName: this.boss.active ? this.boss.name : undefined,
       bossHpRatio: this.boss.active ? this.boss.getHpRatio() : undefined,
+      bossPartsAlive,
+      bossPartsTotal,
+    });
+  }
+
+  private spawnFloatingLabel(x: number, y: number, text: string, color = '#ffd166'): void {
+    const lbl = createCrispText(this, Math.round(x), Math.round(y), text, {
+      fontFamily: 'sans-serif',
+      fontSize: '14px',
+      fontStyle: 'bold',
+      color,
+      stroke: '#141210',
+      strokeThickness: 4,
+    })
+      .setOrigin(0.5)
+      .setDepth(DEPTH.TELEGRAPHS + 3);
+    this.worldCam.ignore(lbl);
+    this.tweens.add({
+      targets: lbl,
+      y: Math.round(y - 46),
+      alpha: 0,
+      duration: 950,
+      ease: 'Cubic.easeOut',
+      onComplete: () => lbl.destroy(),
     });
   }
 
@@ -1078,8 +1155,10 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 7. Update Rescue Pilots (draw circular hoist progress ring; Sky Medic card speeds to 0.7s)
+    // 7. Update Rescue Pilots (pulsing radar ring + SOS arrow + percentage label + floating popup)
     const hoistDuration = saveManager.isCardEquipped('sky_medic') ? 0.7 : 1.2;
+    let rescueLabelIdx = 0;
+    let incomingSosX: number | null = null;
     for (const r of this.pools.rescues) {
       if (!r.active) continue;
       const status = r.update(dtSec, this.player.x, this.player.y, this.player.alive, hoistDuration);
@@ -1088,26 +1167,58 @@ export class GameScene extends Phaser.Scene {
         activeRun.starsCollected += 25;
         this.player.heal(20);
         audioManager.playSkill();
-        this.game.events.emit('hud:banner', 'PILOT RESCUED! +25 ★  +20 HP');
+        this.spawnFloatingLabel(this.player.x, this.player.y - 26, '+25 ★  +20 HP', '#95d5b2');
+        this.game.events.emit('hud:banner', '友军营救成功！+25 ★  +20 HP');
         this.emitHud();
       } else if (r.active) {
-        // Draw rescue signal ring + hoist arc
-        this.telegraphGfx.lineStyle(1.5, 0x52b788, 0.45);
+        if (r.y < 150 && incomingSosX === null) {
+          incomingSosX = r.x;
+        }
+        // Double pulsing radar ring
+        const pulseWave = (this.sceneAge * 1.4) % 1;
+        this.telegraphGfx.lineStyle(1.5, 0x52b788, 0.52);
         this.telegraphGfx.strokeCircle(r.x, r.y, r.hoistRadius);
+        this.telegraphGfx.lineStyle(1.5, 0x95d5b2, (1 - pulseWave) * 0.65);
+        this.telegraphGfx.strokeCircle(r.x, r.y, 18 + pulseWave * (r.hoistRadius - 14));
+
         if (r.hoistProgress > 0) {
-          this.telegraphGfx.lineStyle(4, 0x74c69d, 0.95);
+          this.telegraphGfx.fillStyle(0x52b788, 0.16);
+          this.telegraphGfx.fillCircle(r.x, r.y, r.hoistRadius);
+          this.telegraphGfx.lineStyle(4.5, 0x74c69d, 0.98);
           this.telegraphGfx.beginPath();
           this.telegraphGfx.arc(
             r.x,
             r.y,
-            30,
+            32,
             -Math.PI / 2,
             -Math.PI / 2 + Math.PI * 2 * r.hoistProgress,
             false
           );
           this.telegraphGfx.strokePath();
         }
+
+        const lbl = this.rescueLabels[rescueLabelIdx++];
+        if (lbl) {
+          const pct = Math.round(r.hoistProgress * 100);
+          lbl
+            .setPosition(Math.round(r.x), Math.round(r.y - 24))
+            .setText(r.hoistProgress > 0 ? `营救 ${pct}%` : 'SOS')
+            .setColor(r.hoistProgress > 0 ? '#ffd166' : '#95d5b2')
+            .setVisible(true);
+        }
       }
+    }
+    for (let i = rescueLabelIdx; i < this.rescueLabels.length; i++) {
+      this.rescueLabels[i].setVisible(false);
+    }
+    if (incomingSosX !== null) {
+      const blink = Math.floor(this.sceneAge * 6) % 2 === 0 ? 1 : 0.45;
+      this.sosArrowText
+        .setPosition(Math.round(Phaser.Math.Clamp(incomingSosX, 74, GAME_WIDTH - 74)), 76)
+        .setAlpha(blink)
+        .setVisible(true);
+    } else {
+      this.sosArrowText.setVisible(false);
     }
 
     // 8. Update Power-Up Drops
@@ -1116,18 +1227,33 @@ export class GameScene extends Phaser.Scene {
       const picked = p.update(dtSec, this.player.x, this.player.y, this.player.alive);
       if (picked === 'overdrive') {
         this.player.grantOverdrive(6.0);
-        this.game.events.emit('hud:banner', 'OVERDRIVE FIRE! (6s)');
+        this.spawnFloatingLabel(this.player.x, this.player.y - 26, '⚡ 过载射速 6s', '#ffd166');
+        this.game.events.emit('hud:banner', '⚡ 过载射速激活！(6s)');
         this.emitHud();
       } else if (picked === 'repair') {
         this.player.heal(Math.round(this.player.maxHp * 0.25));
         audioManager.playStarPickup();
-        this.game.events.emit('hud:banner', 'REPAIR +25% HP');
+        this.spawnFloatingLabel(this.player.x, this.player.y - 26, '🔧 紧急维修 +25% HP', '#95d5b2');
+        this.game.events.emit('hud:banner', '🔧 紧急维修 +25% HP');
         this.emitHud();
       } else if (picked === 'wingman') {
         this.player.grantWingmen(10.0);
-        this.game.events.emit('hud:banner', 'WINGMAN SQUADRON! (10s)');
+        this.spawnFloatingLabel(this.player.x, this.player.y - 26, '✈ 僚机支援 10s', '#90e0ef');
+        this.game.events.emit('hud:banner', '✈ 协约国僚机编队支援！(10s)');
         this.emitHud();
       }
+    }
+
+    // Periodic 10Hz HUD sync when active buff countdowns are ticking
+    if (this.player.shieldTimer > 0 || this.player.overdriveTimer > 0 || this.player.wingmanTimer > 0) {
+      this.hudSyncAccum += rawDtSec;
+      if (this.hudSyncAccum >= 0.1) {
+        this.hudSyncAccum = 0;
+        this.emitHud();
+      }
+    } else if (this.hudSyncAccum > 0) {
+      this.hudSyncAccum = 0;
+      this.emitHud();
     }
 
     // 9. Update Magnetic Stars

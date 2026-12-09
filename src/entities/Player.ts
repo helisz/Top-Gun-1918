@@ -38,7 +38,7 @@ export class Player {
   private mainCannonLevel = 1;
   private wingGunsLevel = 0;
   private fireRateMult = 1.0;
-  private shieldDuration = 4.5;
+  public shieldDuration = 4.5;
   private hasRearGunner = false;
   private forceArmorPiercing = false;
   private rearGunCooldown = 0;
