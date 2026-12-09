@@ -92,11 +92,16 @@ export class Boss {
     this.phaseAge = 0;
     this.bulletSpeedMult = bulletSpeedMult;
 
+    const hullBase = getTextureBaseScale(this.sceneRef, TEXTURES.BOSS_HULL);
     this.hull
-      .setScale(getTextureBaseScale(this.sceneRef, TEXTURES.BOSS_HULL))
-      .setTint(tint)
+      .setScale(hullBase)
       .setPosition(this.x, this.y)
       .setVisible(true);
+    if (hullBase < 1) {
+      this.hull.clearTint();
+    } else {
+      this.hull.setTint(tint);
+    }
 
     const baseHps = [220, 220, 180, 180, 320];
     const partBaseScale = getTextureBaseScale(this.sceneRef, TEXTURES.BOSS_PART);

@@ -12,6 +12,27 @@
     "enemy_albatros",
     "enemy_supply",
     "enemy_balloon",
-    "terrain_wetland"
+    "terrain_wetland",
+    "enemy_flak_base",
+    "enemy_flak_turret",
+    "enemy_destroyer",
+    "enemy_uboot",
+    "enemy_train_car",
+    "enemy_uboot_sub",
+    "boss_hull",
+    "boss_part",
+    "boss_part_wreck",
+    "star",
+    "rescue_pilot",
+    "powerup_overdrive",
+    "powerup_repair",
+    "powerup_wingman",
+    "crater",
+    "cloud",
+    "terrain_ocean",
+    "terrain_city_marne",
+    "terrain_jungle",
+    "terrain_desert",
+    "terrain_city_london"
   ]
 }

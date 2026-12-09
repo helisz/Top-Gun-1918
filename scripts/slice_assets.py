@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 Automatic Contact-Sheet Slicer & Background Remover for Top-Gun 1918 (4x Ghibli Watercolor).
-- Flood-fills pure/near-white background ONLY from outer image borders (protects interior white roundels/crosses/parachutes).
+- Flood-fills pure/near-white background ONLY from outer image borders (protects interior white roundels/crosses/parachutes/clouds).
 - Softly de-fringes 1px border halo for clean watercolor ink edges over any terrain.
-- Detects distinct sprites via Connected Components (immune to AI grid drift!), sorts left-to-right (or top-to-bottom),
+- Detects distinct sprites via Connected Components (immune to AI grid drift!), sorts strictly left-to-right,
   crops tightly, and centers each sprite into its exact 4x HD canvas.
 """
 
@@ -63,7 +63,12 @@ def remove_white_bg_floodfill(img: Image.Image) -> Image.Image:
             r, g, b, a = px[x, y]
             if a == 0:
                 continue
-            if visited[(y - 1) * w + x] or visited[(y + 1) * w + x] or visited[y * w + (x - 1)] or visited[y * w + (x + 1)]:
+            if (
+                visited[(y - 1) * w + x]
+                or visited[(y + 1) * w + x]
+                or visited[y * w + (x - 1)]
+                or visited[y * w + (x + 1)]
+            ):
                 hi = max(r, g, b)
                 lo = min(r, g, b)
                 avg = (r + g + b) // 3
@@ -75,7 +80,6 @@ def remove_white_bg_floodfill(img: Image.Image) -> Image.Image:
 
 
 def find_sprite_bboxes(rgba: Image.Image, min_area_ratio: float = 0.002) -> list[tuple[int, int, int, int]]:
-    # Downsample 4x for ultra-fast connected component detection
     scale = 4
     w, h = rgba.size
     sw, sh = max(1, w // scale), max(1, h // scale)
@@ -107,9 +111,8 @@ def find_sprite_bboxes(rgba: Image.Image, min_area_ratio: float = 0.002) -> list
                     miny = cy
                 if cy > maxy:
                     maxy = cy
-                # 8-neighbor connectivity with 1px bridge so thin antennae/ropes stay attached
-                for dy in (-1, 0, 1):
-                    for dx in (-1, 0, 1):
+                for dy in (-2, -1, 0, 1, 2):
+                    for dx in (-2, -1, 0, 1, 2):
                         nx, ny = cx + dx, cy + dy
                         if 0 <= nx < sw and 0 <= ny < sh:
                             nidx = ny * sw + nx
@@ -124,13 +127,11 @@ def find_sprite_bboxes(rgba: Image.Image, min_area_ratio: float = 0.002) -> list
                     min(h, (maxy + 1) * scale),
                 ))
 
-    # Sort strictly left-to-right for single-row sheets
     boxes.sort(key=lambda b: b[0])
     return boxes
 
 
 def fit_centered(sprite: Image.Image, target_w: int, target_h: int, margin_ratio: float = 0.06) -> Image.Image:
-    # Tight trim by alpha
     bbox = sprite.getbbox()
     if bbox:
         sprite = sprite.crop(bbox)
@@ -147,7 +148,6 @@ def fit_centered(sprite: Image.Image, target_w: int, target_h: int, margin_ratio
 
 
 def derive_bank_max(src_png: str, dst_png: str, tilt_deg: float, width_scale: float = 0.84) -> None:
-    """Creates a crisp moderate-roll max-bank frame from l1/r1 without excessive yaw."""
     im = Image.open(src_png).convert("RGBA")
     tw, th = im.size
     bbox = im.getbbox()
@@ -158,7 +158,27 @@ def derive_bank_max(src_png: str, dst_png: str, tilt_deg: float, width_scale: fl
     tilted = foreshortened.rotate(tilt_deg, resample=Image.Resampling.BICUBIC, expand=True)
     fitted = fit_centered(tilted, tw, th, margin_ratio=0.06)
     fitted.save(dst_png, optimize=True)
-    print(f"  Derived refined {os.path.basename(dst_png)} (tilt={tilt_deg}deg, width={width_scale})")
+    print(f"  Derived refined {os.path.basename(dst_png)}")
+
+
+def derive_uboot_submerged(src_png: str, dst_png: str) -> None:
+    """Derives a deep translucent teal submerged U-Boot silhouette from the surfaced U-Boot PNG."""
+    im = Image.open(src_png).convert("RGBA")
+    w, h = im.size
+    px = im.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            luma = (r * 0.299 + g * 0.587 + b * 0.114) / 255.0
+            nr = int(18 + luma * 32)
+            ng = int(52 + luma * 58)
+            nb = int(78 + luma * 72)
+            na = int(a * 0.58)
+            px[x, y] = (nr, ng, nb, na)
+    im.save(dst_png, optimize=True)
+    print(f"  Derived submerged {os.path.basename(dst_png)}")
 
 
 def slice_sheet(sheet_path: str, specs: list[tuple[str, int, int]], out_dir: str) -> list[str]:
@@ -214,6 +234,8 @@ if __name__ == "__main__":
     os.makedirs(out_dir, exist_ok=True)
 
     added: list[str] = []
+
+    # Batch 1: Player 5 frames + 4 Air Enemies + Stage 1 Wetland
     added += slice_sheet(
         os.path.join(artifact_dir, "sheet_player_5bank_1796807591499.jpg"),
         [
@@ -225,9 +247,9 @@ if __name__ == "__main__":
         ],
         out_dir,
     )
-    # Replace over-yawed l2/r2 with crisp moderate-roll frames derived from l1/r1
     derive_bank_max(os.path.join(out_dir, "player_bank_l1.png"), os.path.join(out_dir, "player_bank_l2.png"), tilt_deg=7.0, width_scale=0.84)
     derive_bank_max(os.path.join(out_dir, "player_bank_r1.png"), os.path.join(out_dir, "player_bank_r2.png"), tilt_deg=-7.0, width_scale=0.84)
+
     added += slice_sheet(
         os.path.join(artifact_dir, "sheet_enemies_air_1796807580797.jpg"),
         [
@@ -238,12 +260,66 @@ if __name__ == "__main__":
         ],
         out_dir,
     )
-    added.append(
-        process_terrain(
-            os.path.join(artifact_dir, "terrain_wetland_hd_1796807569454.jpg"),
-            "terrain_wetland",
-            512,
-            out_dir,
-        )
+
+    # Batch 2A: Ground & Naval Enemies + derived submerged U-Boot
+    added += slice_sheet(
+        os.path.join(artifact_dir, "sheet_enemies_sea_land_1796813044930.jpg"),
+        [
+            ("enemy_flak_base", 224, 224),
+            ("enemy_flak_turret", 160, 160),
+            ("enemy_destroyer", 192, 288),
+            ("enemy_uboot", 160, 288),
+            ("enemy_train_car", 192, 240),
+        ],
+        out_dir,
     )
+    derive_uboot_submerged(os.path.join(out_dir, "enemy_uboot.png"), os.path.join(out_dir, "enemy_uboot_sub.png"))
+    added.append("enemy_uboot_sub")
+
+    # Batch 2B: Boss Hull + Modular Part + Wreckage
+    added += slice_sheet(
+        os.path.join(artifact_dir, "sheet_boss_parts_1796813048958.jpg"),
+        [
+            ("boss_hull", 760, 360),
+            ("boss_part", 176, 176),
+            ("boss_part_wreck", 176, 176),
+        ],
+        out_dir,
+    )
+
+    # Batch 2C: Star + Rescue Pilot + 3 Power-Up Emblems
+    added += slice_sheet(
+        os.path.join(artifact_dir, "sheet_pickups_misc_1796813052697.jpg"),
+        [
+            ("star", 96, 96),
+            ("rescue_pilot", 144, 152),
+            ("powerup_overdrive", 128, 128),
+            ("powerup_repair", 128, 128),
+            ("powerup_wingman", 128, 128),
+        ],
+        out_dir,
+    )
+
+    # Batch 2D: Bomb Crater + Studio Ghibli Cloud
+    added += slice_sheet(
+        os.path.join(artifact_dir, "sheet_crater_cloud_1796813045957.jpg"),
+        [
+            ("crater", 192, 192),
+            ("cloud", 384, 256),
+        ],
+        out_dir,
+    )
+
+    # Terrains (6 of 8 generated; Volcano & Ruhr Night await 3h image quota refresh)
+    terrains = [
+        ("terrain_wetland_hd_1796807569454.jpg", "terrain_wetland"),
+        ("terrain_ocean_hd_1796813088607.jpg", "terrain_ocean"),
+        ("terrain_city_marne_hd_1796813092675.jpg", "terrain_city_marne"),
+        ("terrain_jungle_hd_1796813118429.jpg", "terrain_jungle"),
+        ("terrain_desert_hd_1796813090667.jpg", "terrain_desert"),
+        ("terrain_city_london_hd_1796813154139.jpg", "terrain_city_london"),
+    ]
+    for fname, key in terrains:
+        added.append(process_terrain(os.path.join(artifact_dir, fname), key, 512, out_dir))
+
     update_manifest("public/assets/manifest.json", added)
