@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH, getSafeAreaInsets } from '../config/constants';
+import { GAME_HEIGHT, GAME_WIDTH, getSafeAreaInsets, tuning } from '../config/constants';
 import { createCrispText, setupLogicalCamera } from '../config/render';
 import { BrassButtonHandle, createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
 
@@ -89,6 +89,7 @@ export class HudScene extends Phaser.Scene {
   private slowMoActive = false;
 
   private pauseOverlay!: Phaser.GameObjects.Container;
+  private bgmToggleBtn!: BrassButtonHandle;
   private failOverlay!: Phaser.GameObjects.Container;
   private failStarsText!: Phaser.GameObjects.Text;
   private failAdvanceGroup!: Phaser.GameObjects.Container;
@@ -423,36 +424,61 @@ export class HudScene extends Phaser.Scene {
   private buildPauseOverlay(): void {
     this.pauseOverlay = this.add.container(0, 0).setVisible(false);
     const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0d0b09, 0.74).setInteractive();
-    const panel = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 340, 290, { fill: 0x201c18, border: 0xd4a359 });
-    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 86, 'PAUSED', {
+    const panel = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 348, 356, { fill: 0x201c18, border: 0xd4a359 });
+    const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 122, 'PAUSED', {
       fontFamily: 'Georgia, serif',
-      fontSize: '38px',
+      fontSize: '36px',
       fontStyle: 'bold',
       color: '#f4e4c1',
     }).setOrigin(0.5);
     const resume = createBrassButton(
       this,
       GAME_WIDTH / 2,
-      GAME_HEIGHT / 2 + 2,
-      244,
-      56,
+      GAME_HEIGHT / 2 - 38,
+      252,
+      54,
       '继续战斗 RESUME',
       'olive',
       () => this.game.events.emit('game:togglePause'),
       '17px'
     );
+    const bgmBtn = createBrassButton(
+      this,
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2 + 34,
+      252,
+      50,
+      this.getBgmButtonLabel(),
+      'slate',
+      () => {
+        tuning.bgmEnabled = !tuning.bgmEnabled;
+        try {
+          localStorage.setItem('topgun1918_bgm', tuning.bgmEnabled ? '1' : '0');
+        } catch {
+          // ignore storage errors
+        }
+        bgmBtn.label.setText(this.getBgmButtonLabel());
+        this.game.events.emit('game:bgmChanged', tuning.bgmEnabled);
+      },
+      '15px'
+    );
+    this.bgmToggleBtn = bgmBtn;
     const quit = createBrassButton(
       this,
       GAME_WIDTH / 2,
-      GAME_HEIGHT / 2 + 78,
-      244,
+      GAME_HEIGHT / 2 + 106,
+      252,
       50,
       '返回选关 STAGE SELECT',
       'dark',
       () => this.game.events.emit('game:quitToSelect'),
       '14px'
     );
-    this.pauseOverlay.add([dim, panel, title, resume.container, quit.container]);
+    this.pauseOverlay.add([dim, panel, title, resume.container, bgmBtn.container, quit.container]);
+  }
+
+  private getBgmButtonLabel(): string {
+    return tuning.bgmEnabled ? '背景音乐 BGM：开启 🔊' : '背景音乐 BGM：关闭 🔇';
   }
 
   private buildFailOverlay(): void {
@@ -719,6 +745,9 @@ export class HudScene extends Phaser.Scene {
   }
 
   private onPause(paused: boolean): void {
+    if (paused && this.bgmToggleBtn) {
+      this.bgmToggleBtn.label.setText(this.getBgmButtonLabel());
+    }
     this.pauseOverlay.setVisible(paused);
     if (paused) {
       this.slowMoActive = false;

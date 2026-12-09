@@ -105,7 +105,7 @@ export const PLANE_DEFS: PlaneDef[] = [
     id: 'bristol',
     name: 'Bristol F.2',
     nation: '英国',
-    role: '重装双座 · +40 HP · 自动后座机枪',
+    role: '重装双座 · +40 HP · 回旋自瞄副炮',
     unlockCost: 500,
     hpBonus: 40,
     fireRateMult: 0.94,

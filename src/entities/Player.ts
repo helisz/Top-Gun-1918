@@ -212,7 +212,8 @@ export class Player {
     vx: number,
     firing: boolean,
     onSpawnBullet: (x: number, y: number, vx: number, vy: number, dmg: number, ap: boolean) => void,
-    onSpawnSmoke: (x: number, y: number, dark: boolean) => void
+    onSpawnSmoke: (x: number, y: number, dark: boolean) => void,
+    findNearestTarget?: (x: number, y: number, maxRange: number) => { x: number; y: number } | null
   ): void {
     if (!this.alive) return;
 
@@ -317,12 +318,17 @@ export class Player {
       audioManager.playGun();
     }
 
-    if (this.hasRearGunner) {
+    if (this.hasRearGunner && findNearestTarget) {
       this.rearGunCooldown -= dtSec;
       if (this.rearGunCooldown <= 0) {
-        this.rearGunCooldown = 0.55;
-        onSpawnBullet(this.x, this.y + 16, -120, 420, 10, false);
-        onSpawnBullet(this.x, this.y + 16, 120, 420, 10, false);
+        const target = findNearestTarget(this.x, this.y, 360);
+        if (target) {
+          this.rearGunCooldown = 0.42;
+          const baseAng = Math.atan2(target.y - this.y, target.x - this.x);
+          const spd = 640;
+          onSpawnBullet(this.x, this.y + 4, Math.cos(baseAng - 0.05) * spd, Math.sin(baseAng - 0.05) * spd, 12, this.forceArmorPiercing);
+          onSpawnBullet(this.x, this.y + 4, Math.cos(baseAng + 0.05) * spd, Math.sin(baseAng + 0.05) * spd, 12, this.forceArmorPiercing);
+        }
       }
     }
 

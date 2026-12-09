@@ -280,6 +280,7 @@ export class GameScene extends Phaser.Scene {
     this.game.events.on('game:merchantDone', this.handleMerchantDone, this);
     this.game.events.on('game:quitToSelect', this.quitToSelect, this);
     this.game.events.on('game:quitToHangar', this.quitToHangar, this);
+    this.game.events.on('game:bgmChanged', this.handleBgmChanged, this);
     this.game.events.on('game:viewportResized', this.onViewportResized, this);
 
     devMenu.bindActions({
@@ -329,8 +330,47 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off('game:merchantDone', this.handleMerchantDone, this);
       this.game.events.off('game:quitToSelect', this.quitToSelect, this);
       this.game.events.off('game:quitToHangar', this.quitToHangar, this);
+      this.game.events.off('game:bgmChanged', this.handleBgmChanged, this);
       this.game.events.off('game:viewportResized', this.onViewportResized, this);
     });
+  }
+
+  private handleBgmChanged(enabled: boolean): void {
+    if (!enabled) {
+      audioManager.setBgmMode('off');
+    } else {
+      const phaseCfg = this.stageDef.phases[activeRun.currentPhase - 1] ?? this.stageDef.phases[0];
+      audioManager.setBgmMode(phaseCfg.kind === 'boss' ? 'boss' : 'combat');
+    }
+  }
+
+  private findNearestHostile(x: number, y: number, maxRange: number): { x: number; y: number } | null {
+    let bestDistSq = maxRange * maxRange;
+    let best: { x: number; y: number } | null = null;
+    for (const e of this.pools.enemies) {
+      if (!e.active || e.invulnerable || e.y < -10) continue;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = { x: e.x, y: e.y };
+      }
+    }
+    if (this.boss.active) {
+      for (const p of this.boss.parts) {
+        if (p.destroyed) continue;
+        const pos = this.boss.getPartWorldPos(p);
+        const dx = pos.x - x;
+        const dy = pos.y - y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          best = pos;
+        }
+      }
+    }
+    return best;
   }
 
   private syncHd2dPipeline(): void {
@@ -988,7 +1028,8 @@ export class GameScene extends Phaser.Scene {
         move.vx,
         this.inputCtrl.isFiring(),
         (bx, by, bvx, bvy, dmg, ap) => this.pools.spawnPlayerBullet(bx, by, bvx, bvy, dmg, ap),
-        (sx, sy, dark) => this.pools.spawnSmoke(sx, sy, dark)
+        (sx, sy, dark) => this.pools.spawnSmoke(sx, sy, dark),
+        (px, py, maxR) => this.findNearestHostile(px, py, maxR)
       );
       this.updatePhaseWaves(dtSec);
     }
