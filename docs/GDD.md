@@ -289,34 +289,31 @@
 
 在手机浏览器中运行 H5 射击游戏，最大的敌人是 **GC 卡顿、浏览器手势冲突、iOS 音频限制、刘海屏遮挡与发热降频**。
 
-### 5.1 渲染与内存优化（稳定 60 FPS 核心）
+### 5.1 渲染、清晰 UI 文字与锐利像素分离规范（稳定 60 FPS + Retina 清晰度）
 | 优化项 | 具体实施方案 |
 | :--- | :--- |
-| **全量对象池 (Object Pooling)** | 子弹、敌机、爆炸特效、火花粒子、星星全部在 `create()` 阶段预分配固定容量池（`Phaser.GameObjects.Group`），运行期**零 `new` / 零 `destroy()`**，彻底消灭 JS 垃圾回收（GC）导致的瞬间掉帧。 |
+| **全量对象池 (Object Pooling)** | 子弹、敌机、爆炸特效、火花粒子、星星全部在 `create()` 阶段预分配固定容量池，运行期**零 `new` / 零 `destroy()`**，彻底消灭 JS 垃圾回收（GC）导致的瞬间掉帧。 |
 | **纹理图集 (Texture Atlas)** | 使用 TexturePacker / FreeTexPacker 将所有战机、子弹、UI、粒子打包成 1~2 张 `2048x2048` 以内的图集（WebP 主用 + PNG 兜底），大幅降低 WebGL Draw Calls（控制在 20 以内）。 |
-| **自适应 DPR 渲染** | 手机屏幕 DPR 常高达 `3.0`（如 iPhone Pro），直接按 `3x` 渲染像素量暴增 9 倍极易发热。强制限制最大渲染倍率：`Math.min(window.devicePixelRatio, 2)`，低端机可动态降至 `1.5`。 |
-| **WebGL 上下文丢失恢复** | 手机切后台/来电后浏览器可能回收 WebGL 上下文。监听 `webglcontextlost` 与 `webglcontextrestored`，切后台自动暂停游戏，恢复时重建纹理与状态。 |
-| **视口外裁剪与休眠** | 所有离开屏幕边界超过 `60px` 的子弹与敌机立即 `setActive(false).setVisible(false)` 回收到对象池，停止物理计算。 |
+| **混合高 DPR 渲染（UI 清晰 × 像素锐利）** | WebGL 物理画布按 `RENDER_DPR = Math.min(window.devicePixelRatio || 1, 2)` 扩容（最高 `1080×1920`），各场景相机统一 `setZoom(RENDER_DPR) + centerOn(270, 480) + roundPixels = true`，保持 `540×960` 逻辑坐标不变。全局关闭 `pixelArt: true` 以免误伤文字，同时在 `TextureFactory` 中对**所有地图、角色、敌军、子弹、道具像素纹理显式设置 `FilterMode.NEAREST`**，并对 `EntityVisualRig` 位移坐标 `Math.round()` 对齐像素网格。 |
+| **UI 文字清晰与世界分离约束** | 所有 UI 文本统一通过 `createCrispText` 创建：`resolution = Math.min(window.devicePixelRatio || 1, 3)`、坐标 `Math.round()` 取整、文字纹理使用 `FilterMode.LINEAR`、**严禁小字号 + `setScale` 放大**；启动阶段等待 `document.fonts.ready` 完成后再渲染菜单 UI。`HudScene` 运行在独立平行场景与独立相机上，彻底隔离世界相机的震屏、卷轴与亚像素偏移。 |
+| **WebGL 上下文丢失恢复** | 手机切后台/来电后浏览器可能回收 WebGL 上下文。监听 `webglcontextlost` 与 `webglcontextrestored`，切后台自动暂停游戏。 |
+| **视口外裁剪与休眠** | 所有离开屏幕边界超过 `60px` 的子弹与敌机立即回收，停止物理计算。 |
 
-### 5.2 视口、安全区与手势防冲突
-- **CSS 防干扰锁死**：
-  ```css
-  html, body, #game-container {
-    margin: 0; padding: 0;
-    width: 100%; height: 100dvh; /* 使用 dvh 适配 Safari 动态地址栏 */
-    overflow: hidden;
-    overscroll-behavior: none;   /* 禁止安卓下拉刷新与边缘回弹 */
-    touch-action: none;          /* 禁止浏览器默认滚动、双击缩放 */
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none; /* 禁止 iOS 长按弹出菜单 */
-  }
-  ```
-- **刘海屏与底部手势条适配**：
-  - `<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">`
-  - HUD（血条、分数、暂停键）根据 `env(safe-area-inset-top)` 与 `env(safe-area-inset-bottom)` 自动向内偏移，防止被灵动岛或 Home 条遮挡。
-- **逻辑分辨率适配策略**：
-  - 锁定逻辑宽高 `540 x 960`（9:16），采用 `Phaser.Scale.ENVELOP` 或 `FIT + 背景延伸`：核心战斗区域严格限制在 `540 x 960` 内，超长屏（如 19.5:9 手机）上下延伸显示更多卷轴背景，消除难看的黑边。
+### 5.2 手机尺寸适配、折叠屏兼容、横屏禁用与浏览器主色调 (`theme-color`)
+1. **不支持普通手机横屏，但完整支持折叠屏方块内屏**：
+   - 核心逻辑分辨率锁定 `540 × 960`（9:16 竖屏），采用 `Phaser.Scale.FIT` + `CENTER_BOTH`。
+   - **普通手机横屏拦截**：仅对 `@media (pointer: coarse) and (min-aspect-ratio: 4/3) and (max-height: 540px)` 弹出 `#landscape-blocker`（「请将手机旋转至竖屏游玩」），并触发 `game:forcePause` 自动暂停战斗。
+   - **折叠屏方块屏兼容**：展开后的近方形内屏（如 Galaxy Z Fold / Pixel Fold / Mate X，高度 `> 540px` 或宽高比 `< 4/3`）**不触发横屏拦截**，画面居中保持 9:16 竖屏游玩，左右自然保留 `#141210` 复古深棕黑边；监听 `resize` / `orientationchange` 自动调用 `game.scale.refresh()` 平滑重排。
+2. **移动端浏览器界面主色调与深浅色无缝衔接**：
+   - `<meta name="color-scheme" content="dark">`
+   - 按系统深浅色配置 `<meta name="theme-color">`（深色 `#141210`，浅色 `#1d1915`，并保留无 `media` 兜底 `#141210`）。
+   - 配套 `public/manifest.webmanifest`（`display: "standalone"`, `orientation: "portrait"`, `theme_color: "#141210"`, `background_color: "#141210"`）与 SVG 图标，支持“添加到主屏幕”全屏启动。
+3. **安全区与 CSS 防干扰锁死**：
+   - `viewport` 包含 `viewport-fit=cover`；`html`、`body`、`#game-container` 统一使用 `var(--bg-chrome)`（深 `#141210` / 浅 `#1d1915`）并设 `height: 100vh; height: 100dvh;`、`overscroll-behavior: none;`、`touch-action: none;`、`padding: env(safe-area-inset-*)`，杜绝灵动岛遮挡、Home 条冲突与滚动回弹露白边。
+4. **主流移动端浏览器兼容性说明**：
+   - **Android Chrome**：`theme-color`（含深浅色）与 PWA `orientation: portrait` 完整生效。
+   - **iOS Safari (15+)**：顶部状态栏/灵动岛与底部工具栏边缘自动跟随 `theme-color` 与 `body` 底色；普通网页不支持强制锁屏方向，依赖 `#landscape-blocker` 引导回竖屏。
+   - **iOS Chrome (WKWebView)**：页面与安全区无缝衔接 `#141210`，但浏览器自身工具栏主要跟随系统深浅色，部分生效。
 
 ### 5.3 音频与首屏加载优化
 - **iOS Safari 音频解锁**：
@@ -382,6 +379,7 @@ src/
 - **本地开发默认开启**：`import.meta.env.DEV === true` 时自动激活。
 - **URL 参数直达**：任何环境访问 `?dev=1` 自动激活（便于手机扫码真机联调）。
 - **真机隐藏手势入口**：在 `MenuScene` 的主标题 Logo 或右下角版本号上 **2 秒内连续点击 5 次**，弹出 Toast 提示并激活右上角半透明 `DEV` 悬浮按钮（点击展开/收起抽屉式调试面板，展开时可选择自动暂停战斗）。
+- **本地持久化存储**：开发者模式的开启状态及全部勾选开关、灵敏度/慢动作滑块参数自动持久化到用户本地 `localStorage`（`topgun1918_dev_v1`），刷新或重进手机浏览器自动保留；点击面板右上角 `Hide` 可随时关闭并保存。
 - **生产包保护**：正式发布构建可通过环境变量 `VITE_ALLOW_DEV_GESTURE=false` 一键关闭隐藏手势。
 
 #### 开发者菜单项目清单
