@@ -44,6 +44,8 @@ export class GameScene extends Phaser.Scene {
   private ambientMotes: AmbientMote[] = [];
 
   private hd2dAttached = false;
+  private hd2dPipeline: Hd2dWorldPostFx | null = null;
+  private worldScrollUv = 0;
   private light2dAttached = false;
   private hd2dAutoDisabled = false;
   private lowFpsTimer = 0;
@@ -105,6 +107,8 @@ export class GameScene extends Phaser.Scene {
     this.hitstopTimer = 0;
     this.sceneAge = 0;
     this.hd2dAttached = false;
+    this.hd2dPipeline = null;
+    this.worldScrollUv = 0;
     this.light2dAttached = false;
     this.hd2dAutoDisabled = false;
     this.lowFpsTimer = 0;
@@ -409,10 +413,13 @@ export class GameScene extends Phaser.Scene {
       if (pipeline instanceof Hd2dWorldPostFx) {
         const tintColor = Phaser.Display.Color.HexStringToColor(this.stageDef.accentHex).color;
         pipeline.setBiomeTint(tintColor, this.stageDef.biome);
+        pipeline.scrollY = this.worldScrollUv;
+        this.hd2dPipeline = pipeline;
       }
       this.hd2dAttached = true;
     } else if (!shouldAttachPost && this.hd2dAttached) {
       this.worldCam.removePostPipeline(HD2D_POSTFX_KEY);
+      this.hd2dPipeline = null;
       this.hd2dAttached = false;
     }
 
@@ -1380,6 +1387,10 @@ export class GameScene extends Phaser.Scene {
     // 1. Scroll Biome Terrain & Low Clouds + HD-2D God Rays, Searchlights & Ambient Air Motes
     // Divide by terrainTileScale because Phaser TileSprite.tilePositionY is in unscaled texture px
     this.terrain.tilePositionY -= (this.terrainScrollSpeed / this.terrainTileScale) * dtSec;
+    this.worldScrollUv = (this.worldScrollUv + (this.terrainScrollSpeed / GAME_HEIGHT) * dtSec) % 64.0;
+    if (this.hd2dPipeline) {
+      this.hd2dPipeline.scrollY = this.worldScrollUv;
+    }
     for (const c of this.clouds) {
       c.y += this.terrainScrollSpeed * 1.35 * dtSec;
       if (c.y > GAME_HEIGHT + 90) {
@@ -1390,13 +1401,33 @@ export class GameScene extends Phaser.Scene {
 
     this.searchlightGfx.clear();
     if (tuning.hd2dEnabled && !this.hd2dAutoDisabled) {
-      // Subtle diagonal sunlit God Rays (or cool moonlight shafts on night maps)
-      const rayColor = this.stageDef.hasSearchlight ? 0xa5c9ff : 0xffe4a0;
-      const rayAlpha = this.stageDef.hasSearchlight ? 0.04 : 0.06;
-      const drift = Math.sin(this.sceneAge * 0.35) * 28;
-      this.searchlightGfx.fillStyle(rayColor, rayAlpha);
-      this.searchlightGfx.fillTriangle(-40 + drift, 0, 120 + drift, 0, GAME_WIDTH * 0.62 + drift, GAME_HEIGHT);
-      this.searchlightGfx.fillTriangle(190 - drift, 0, 320 - drift, 0, GAME_WIDTH + 90 - drift, GAME_HEIGHT);
+      // Soft multi-layered feathered diagonal sunlit God Rays (or cool moonlight shafts on night maps)
+      const rayColor = this.stageDef.hasSearchlight
+        ? 0xa5c9ff
+        : this.stageDef.biome === 'ocean'
+          ? 0xd6ecff
+          : 0xffe4a0;
+      const baseAlpha = this.stageDef.hasSearchlight ? 0.015 : 0.018;
+      const drift = Math.sin(this.sceneAge * 0.35) * 26;
+      const drawSoftShaft = (topL: number, topR: number, botL: number, botR: number) => {
+        const layers: Array<{ expand: number; alphaMult: number }> = [
+          { expand: 46, alphaMult: 0.45 },
+          { expand: 20, alphaMult: 0.72 },
+          { expand: 0, alphaMult: 1.0 },
+        ];
+        for (const l of layers) {
+          this.searchlightGfx.fillStyle(rayColor, baseAlpha * l.alphaMult);
+          this.searchlightGfx.beginPath();
+          this.searchlightGfx.moveTo(topL - l.expand, -10);
+          this.searchlightGfx.lineTo(topR + l.expand, -10);
+          this.searchlightGfx.lineTo(botR + l.expand * 1.3, GAME_HEIGHT + 10);
+          this.searchlightGfx.lineTo(botL - l.expand * 1.3, GAME_HEIGHT + 10);
+          this.searchlightGfx.closePath();
+          this.searchlightGfx.fillPath();
+        }
+      };
+      drawSoftShaft(-30 + drift, 85 + drift, GAME_WIDTH * 0.36 + drift, GAME_WIDTH * 0.56 + drift);
+      drawSoftShaft(210 - drift, 315 - drift, GAME_WIDTH * 0.84 - drift, GAME_WIDTH + 75 - drift);
     }
 
     if (this.stageDef.hasSearchlight) {
