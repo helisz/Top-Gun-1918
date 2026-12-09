@@ -46,6 +46,7 @@ export class EntityVisualRig {
   private readonly shadowOffset: { x: number; y: number };
   private readonly propellerOffset: { x: number; y: number };
   private readonly turretOffset: { x: number; y: number };
+  private bodyBaseScale = 1;
   private shadowBaseScale = 1;
   private propBaseScale = 1;
 
@@ -71,9 +72,10 @@ export class EntityVisualRig {
         .setAlpha(0.45);
     }
 
+    this.bodyBaseScale = getTextureBaseScale(scene, config.bodyTexture);
     this.body = scene.add
       .image(config.x, config.y, config.bodyTexture)
-      .setScale(getTextureBaseScale(scene, config.bodyTexture))
+      .setScale(this.bodyBaseScale)
       .setDepth(config.bodyDepth);
 
     if (config.propellerTexture) {
@@ -101,8 +103,21 @@ export class EntityVisualRig {
   }
 
   public setTexture(key: string): void {
+    this.bodyBaseScale = getTextureBaseScale(this.sceneRef, key);
     if (this.body.texture.key !== key) {
-      this.body.setTexture(key).setScale(getTextureBaseScale(this.sceneRef, key));
+      this.body.setTexture(key);
+    }
+    this.body.setScale(this.bodyBaseScale);
+  }
+
+  /** Smooth procedural banking (wing foreshortening + roll tilt) for airborne enemies. */
+  public setBankVisual(vx: number): void {
+    const compress = 1 - Math.min(0.24, Math.abs(vx) / 560);
+    const tiltRad = Phaser.Math.Clamp(-vx * 0.0011, -0.22, 0.22);
+    this.body.setScale(this.bodyBaseScale * compress, this.bodyBaseScale);
+    this.body.setRotation(tiltRad);
+    if (this.shadow) {
+      this.shadow.setRotation(tiltRad);
     }
   }
 

@@ -117,12 +117,11 @@ def find_sprite_bboxes(rgba: Image.Image, min_area_ratio: float = 0.002) -> list
                                 visited[nidx] = 1
                                 q.append((nx, ny))
             if count >= min_pixels:
-                pad = scale * 2
                 boxes.append((
-                    max(0, minx * scale - pad),
-                    max(0, miny * scale - pad),
-                    min(w, (maxx + 1) * scale + pad),
-                    min(h, (maxy + 1) * scale + pad),
+                    max(0, minx * scale),
+                    max(0, miny * scale),
+                    min(w, (maxx + 1) * scale),
+                    min(h, (maxy + 1) * scale),
                 ))
 
     # Sort strictly left-to-right for single-row sheets
@@ -130,7 +129,7 @@ def find_sprite_bboxes(rgba: Image.Image, min_area_ratio: float = 0.002) -> list
     return boxes
 
 
-def fit_centered(sprite: Image.Image, target_w: int, target_h: int, margin_ratio: float = 0.04) -> Image.Image:
+def fit_centered(sprite: Image.Image, target_w: int, target_h: int, margin_ratio: float = 0.06) -> Image.Image:
     # Tight trim by alpha
     bbox = sprite.getbbox()
     if bbox:
@@ -147,6 +146,21 @@ def fit_centered(sprite: Image.Image, target_w: int, target_h: int, margin_ratio
     return canvas
 
 
+def derive_bank_max(src_png: str, dst_png: str, tilt_deg: float, width_scale: float = 0.84) -> None:
+    """Creates a crisp moderate-roll max-bank frame from l1/r1 without excessive yaw."""
+    im = Image.open(src_png).convert("RGBA")
+    tw, th = im.size
+    bbox = im.getbbox()
+    if bbox:
+        im = im.crop(bbox)
+    sw, sh = im.size
+    foreshortened = im.resize((max(1, round(sw * width_scale)), sh), Image.Resampling.LANCZOS)
+    tilted = foreshortened.rotate(tilt_deg, resample=Image.Resampling.BICUBIC, expand=True)
+    fitted = fit_centered(tilted, tw, th, margin_ratio=0.06)
+    fitted.save(dst_png, optimize=True)
+    print(f"  Derived refined {os.path.basename(dst_png)} (tilt={tilt_deg}deg, width={width_scale})")
+
+
 def slice_sheet(sheet_path: str, specs: list[tuple[str, int, int]], out_dir: str) -> list[str]:
     print(f"Processing sheet: {os.path.basename(sheet_path)} -> {len(specs)} sprites")
     img = Image.open(sheet_path)
@@ -155,7 +169,6 @@ def slice_sheet(sheet_path: str, specs: list[tuple[str, int, int]], out_dir: str
     print(f"  Found {len(boxes)} connected components: {boxes}")
     if len(boxes) != len(specs):
         print(f"  WARNING: expected {len(specs)} sprites, found {len(boxes)}!", file=sys.stderr)
-        # Keep top-N largest by area if extra noise specks exist, then re-sort left-to-right
         if len(boxes) > len(specs):
             boxes.sort(key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True)
             boxes = boxes[: len(specs)]
@@ -212,6 +225,9 @@ if __name__ == "__main__":
         ],
         out_dir,
     )
+    # Replace over-yawed l2/r2 with crisp moderate-roll frames derived from l1/r1
+    derive_bank_max(os.path.join(out_dir, "player_bank_l1.png"), os.path.join(out_dir, "player_bank_l2.png"), tilt_deg=7.0, width_scale=0.84)
+    derive_bank_max(os.path.join(out_dir, "player_bank_r1.png"), os.path.join(out_dir, "player_bank_r2.png"), tilt_deg=-7.0, width_scale=0.84)
     added += slice_sheet(
         os.path.join(artifact_dir, "sheet_enemies_air_1796807580797.jpg"),
         [

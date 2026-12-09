@@ -247,6 +247,8 @@ export class Enemy {
     if (!this.active) return;
     this.age += dtSec;
 
+    const prevX = this.x;
+
     if (this.archetype === 'fokker') {
       this.y += this.vy * dtSec;
       this.x = this.baseX + Math.sin(this.age * 2.8) * 55;
@@ -280,6 +282,7 @@ export class Enemy {
       }
     } else if (this.archetype === 'albatros') {
       this.y += (this.y < 190 ? this.vy : 18) * dtSec;
+      this.x = this.baseX + Math.sin(this.age * 1.5) * 28;
       if (this.state === 'IDLE_FLY') {
         this.fireTimer -= dtSec;
         if (this.fireTimer <= 0 && this.y > 70 && this.y < GAME_HEIGHT * 0.65) {
@@ -420,6 +423,14 @@ export class Enemy {
       }
     }
 
+    // Smooth procedural lateral banking for airborne enemies
+    if (!this.isGround && this.archetype !== 'balloon' && dtSec > 0.0001) {
+      const vx = (this.x - prevX) / dtSec;
+      this.rig.setBankVisual(vx);
+    } else {
+      this.rig.setBankVisual(0);
+    }
+
     this.rig.setStateLabel(this.state);
     this.rig.setPosition(this.x, this.y, 1.0);
     this.rig.update(dtSec * 1000);
@@ -434,6 +445,7 @@ export class Enemy {
     this.invulnerable = false;
     this.state = 'IDLE_FLY';
     this.telegraphProgress = 0;
+    this.rig.setBankVisual(0);
     this.rig.setVisible(false);
   }
 }
