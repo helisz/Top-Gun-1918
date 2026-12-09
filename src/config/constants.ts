@@ -2,24 +2,39 @@ export const GAME_WIDTH = 540;
 export const BASE_GAME_HEIGHT = 960;
 
 /**
- * Responsive logical height:
- * - On tall portrait phones (e.g. 19.5:9 / 20:9 / 21:9), expands height (up to 1280)
- *   to fill 100% of the screen vertically with zero top/bottom black bars.
- * - On standard 9:16, foldable square inner screens, or desktop, stays at 960
- *   so Phaser.Scale.FIT centers the vertical game with left/right black bars.
+ * Dynamic logical height:
+ * - On tall portrait phones (19.5:9 / 20:9 / 21:9 / 22:9), expands height (up to 1440)
+ *   to match the exact visualViewport aspect ratio -> zero top/bottom black bars.
+ * - On standard 9:16, foldable square inner screens, or desktop, locks to 960
+ *   so the vertical game stays centered with clean left/right black bars.
  */
 function computeResponsiveHeight(): number {
   if (typeof window === 'undefined') return BASE_GAME_HEIGHT;
-  const w = window.innerWidth || GAME_WIDTH;
-  const h = window.innerHeight || BASE_GAME_HEIGHT;
+  const vv = window.visualViewport;
+  const w = vv?.width || window.innerWidth || GAME_WIDTH;
+  const h = vv?.height || window.innerHeight || BASE_GAME_HEIGHT;
   const aspect = w / Math.max(h, 1);
   if (aspect < GAME_WIDTH / BASE_GAME_HEIGHT) {
-    return Math.min(1280, Math.max(BASE_GAME_HEIGHT, Math.round(GAME_WIDTH / aspect)));
+    return Math.min(1440, Math.max(BASE_GAME_HEIGHT, Math.round(GAME_WIDTH / aspect)));
   }
   return BASE_GAME_HEIGHT;
 }
 
-export const GAME_HEIGHT = computeResponsiveHeight();
+export let GAME_HEIGHT = computeResponsiveHeight();
+
+export function getGameHeight(): number {
+  return GAME_HEIGHT;
+}
+
+/** Recalculates logical height when Chrome/Safari address bar collapses or foldable unfolds. */
+export function syncResponsiveHeight(): boolean {
+  const next = computeResponsiveHeight();
+  if (Math.abs(next - GAME_HEIGHT) >= 2) {
+    GAME_HEIGHT = next;
+    return true;
+  }
+  return false;
+}
 
 /**
  * 6-layer depth stack designed for Dual-Camera isolation (WorldCamera vs ActionCamera)

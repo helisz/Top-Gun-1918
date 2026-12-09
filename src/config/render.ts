@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from './constants';
+import { GAME_WIDTH, getGameHeight } from './constants';
 
 /**
  * Physical backing-store DPR for the WebGL canvas.
- * Capped at 2 to give true Retina clarity (1080x1920) without overheating 3x mobile GPUs.
+ * Capped at 2 to give true Retina clarity (1080x1920+) without overheating 3x mobile GPUs.
  */
 export const RENDER_DPR = Math.min(window.devicePixelRatio || 1, 2);
 
@@ -14,15 +14,15 @@ export const RENDER_DPR = Math.min(window.devicePixelRatio || 1, 2);
 export const UI_TEXT_RESOLUTION = Math.min(window.devicePixelRatio || 1, 3);
 
 /**
- * Configures a scene camera so logical coordinates stay strictly [0..540] x [0..960]
- * while rendering into the high-DPR (GAME_WIDTH*RENDER_DPR x GAME_HEIGHT*RENDER_DPR) canvas.
+ * Configures a scene camera so logical coordinates stay strictly [0..540] x [0..getGameHeight()]
+ * while rendering into the high-DPR canvas.
  */
 export function setupLogicalCamera(
   cam: Phaser.Cameras.Scene2D.Camera,
   roundPixels = true
 ): Phaser.Cameras.Scene2D.Camera {
   cam.setZoom(RENDER_DPR);
-  cam.centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
+  cam.centerOn(GAME_WIDTH / 2, getGameHeight() / 2);
   cam.roundPixels = roundPixels;
   return cam;
 }

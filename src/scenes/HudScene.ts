@@ -224,6 +224,7 @@ export class HudScene extends Phaser.Scene {
     this.game.events.on('hud:gameover', this.onGameOver, this);
     this.game.events.on('hud:merchant', this.onMerchantOpen, this);
     this.game.events.on('hud:victory', this.onVictory, this);
+    this.game.events.on('game:viewportResized', this.onViewportResized, this);
 
     this.events.once('shutdown', () => {
       this.game.events.off('hud:update', this.onHudUpdate, this);
@@ -233,7 +234,14 @@ export class HudScene extends Phaser.Scene {
       this.game.events.off('hud:gameover', this.onGameOver, this);
       this.game.events.off('hud:merchant', this.onMerchantOpen, this);
       this.game.events.off('hud:victory', this.onVictory, this);
+      this.game.events.off('game:viewportResized', this.onViewportResized, this);
     });
+  }
+
+  private onViewportResized(): void {
+    setupLogicalCamera(this.cameras.main, true);
+    this.lowHpBorder.setPosition(GAME_WIDTH / 2, GAME_HEIGHT / 2).setSize(GAME_WIDTH - 8, GAME_HEIGHT - 8);
+    this.slowMoOverlay.setPosition(GAME_WIDTH / 2, GAME_HEIGHT / 2).setSize(GAME_WIDTH, GAME_HEIGHT);
   }
 
   private buildPauseOverlay(): void {

@@ -157,6 +157,7 @@ export class GameScene extends Phaser.Scene {
     this.game.events.on('game:merchantDone', this.handleMerchantDone, this);
     this.game.events.on('game:quitToSelect', this.quitToSelect, this);
     this.game.events.on('game:quitToHangar', this.quitToHangar, this);
+    this.game.events.on('game:viewportResized', this.onViewportResized, this);
 
     devMenu.bindActions({
       clearScreen: () => this.pools.clearAllHostiles(),
@@ -201,7 +202,16 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off('game:merchantDone', this.handleMerchantDone, this);
       this.game.events.off('game:quitToSelect', this.quitToSelect, this);
       this.game.events.off('game:quitToHangar', this.quitToHangar, this);
+      this.game.events.off('game:viewportResized', this.onViewportResized, this);
     });
+  }
+
+  private onViewportResized(): void {
+    const h = GAME_HEIGHT;
+    setupLogicalCamera(this.worldCam, true);
+    this.actionCam.setSize(this.scale.width, this.scale.height);
+    setupLogicalCamera(this.actionCam, true);
+    this.terrain.setPosition(GAME_WIDTH / 2, h / 2).setSize(GAME_WIDTH, h);
   }
 
   private startCurrentPhase(): void {

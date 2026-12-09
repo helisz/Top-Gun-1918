@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from './config/constants';
+import { GAME_WIDTH, getGameHeight, syncResponsiveHeight } from './config/constants';
 import { RENDER_DPR } from './config/render';
 import { devMenu } from './debug/DevMenu';
 import { BootScene } from './scenes/BootScene';
@@ -13,15 +13,25 @@ import { StageSelectScene } from './scenes/StageSelectScene';
 
 devMenu.init();
 
+function syncCssViewportHeight(): void {
+  const vh = window.visualViewport?.height || window.innerHeight;
+  if (vh > 0) {
+    document.documentElement.style.setProperty('--vvh', `${Math.round(vh)}px`);
+  }
+}
+
+syncCssViewportHeight();
+syncResponsiveHeight();
+
 const backingWidth = Math.round(GAME_WIDTH * RENDER_DPR);
-const backingHeight = Math.round(GAME_HEIGHT * RENDER_DPR);
+const backingHeight = Math.round(getGameHeight() * RENDER_DPR);
 
 /**
- * Hybrid Crisp-UI + Sharp-Pixel-Art Phaser 3 configuration:
- * - Backing canvas scales by RENDER_DPR (up to 2x = 1080x1920) while each scene camera
- *   zooms by RENDER_DPR so logical coordinates stay 540x960.
- * - pixelArt is false globally so UI Text textures can use LINEAR filtering at up to 3x resolution;
- *   every game-world pixel texture explicitly uses FilterMode.NEAREST in TextureFactory.
+ * Hybrid Crisp-UI + Sharp-Pixel-Art + Dynamic Full-Bleed Phaser 3 config:
+ * - Logical width stays 540; logical height dynamically expands (960..1440) on tall phones
+ *   to match visualViewport aspect ratio -> zero top/bottom black bars even as Chrome/Safari
+ *   address bar collapses or expands.
+ * - autoCenter is NO_CENTER so CSS flexbox centers cleanly without Phaser inline margin conflicts.
  */
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -34,7 +44,7 @@ const config: Phaser.Types.Core.GameConfig = {
   roundPixels: true,
   scale: {
     mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
+    autoCenter: Phaser.Scale.NO_CENTER,
     width: backingWidth,
     height: backingHeight,
   },
@@ -72,9 +82,18 @@ game.events.once('ready', () => {
     false
   );
 
-  // Smoothly re-fit when folding/unfolding foldable screens or resizing
+  // Dynamically resize backing canvas when Chrome/Safari address bar toggles or foldable unfolds
   const onViewportChange = (): void => {
+    syncCssViewportHeight();
+    const heightChanged = syncResponsiveHeight();
+    if (heightChanged) {
+      const nextW = Math.round(GAME_WIDTH * RENDER_DPR);
+      const nextH = Math.round(getGameHeight() * RENDER_DPR);
+      game.scale.resize(nextW, nextH);
+      game.events.emit('game:viewportResized', { width: GAME_WIDTH, height: getGameHeight() });
+    }
     game.scale.refresh();
+
     const blockedLandscape = window.matchMedia(
       '(pointer: coarse) and (min-aspect-ratio: 4/3) and (max-height: 540px)'
     ).matches;
@@ -82,6 +101,11 @@ game.events.once('ready', () => {
       game.events.emit('game:forcePause');
     }
   };
+
   window.addEventListener('resize', onViewportChange);
   window.addEventListener('orientationchange', onViewportChange);
+  window.visualViewport?.addEventListener('resize', onViewportChange);
+
+  // Run once after initial mobile layout settles (handles Chrome initial address bar measure)
+  window.setTimeout(onViewportChange, 150);
 });

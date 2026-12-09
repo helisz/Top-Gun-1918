@@ -409,11 +409,14 @@ class DevMenuImpl {
     const rawDpr = (window.devicePixelRatio || 1).toFixed(2);
     const renderDpr = Math.min(window.devicePixelRatio || 1, 2).toFixed(1);
     const textRes = Math.min(window.devicePixelRatio || 1, 3).toFixed(1);
-    const sizeStr = canvasW && canvasH ? ` ${canvasW}x${canvasH}` : '';
+    const vv = window.visualViewport;
+    const vw = Math.round(vv?.width || window.innerWidth);
+    const vh = Math.round(vv?.height || window.innerHeight);
+    const sizeStr = canvasW && canvasH ? `${canvasW}x${canvasH}` : '';
     this.perfEl.textContent =
       `FPS:${Math.round(fps)} (${dtMs.toFixed(1)}ms) TS:${timeScale.toFixed(2)}x\n` +
-      `DPR:${rawDpr} R:${renderDpr}x T:${textRes}x${sizeStr}\n` +
-      `PB:${stats.playerBullets} EB:${stats.enemyBullets} EN:${stats.enemies} ★:${stats.stars} VFX:${stats.vfx}`;
+      `DPR:${rawDpr} R:${renderDpr}x T:${textRes}x ${sizeStr}\n` +
+      `VP:${vw}x${vh} PB:${stats.playerBullets} EB:${stats.enemyBullets} EN:${stats.enemies} ★:${stats.stars}`;
   }
 
   public destroy(): void {

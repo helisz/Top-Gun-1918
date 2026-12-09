@@ -110,6 +110,16 @@ export class MenuScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
 
     ver.on('pointerdown', () => devMenu.registerSecretTap());
+
+    const onResize = (): void => {
+      setupLogicalCamera(this.cameras.main, true);
+      this.bgTile.setPosition(GAME_WIDTH / 2, GAME_HEIGHT / 2).setSize(GAME_WIDTH, GAME_HEIGHT);
+      ver.setY(Math.round(GAME_HEIGHT - 44));
+    };
+    this.game.events.on('game:viewportResized', onResize);
+    this.events.once('shutdown', () => {
+      this.game.events.off('game:viewportResized', onResize);
+    });
   }
 
   public update(_time: number, delta: number): void {
