@@ -215,7 +215,7 @@ export class StageSelectScene extends Phaser.Scene {
       .setOrigin(0.5);
     hangarBtn.on('pointerdown', () => {
       audioManager.unlock();
-      this.scene.start('HangarScene');
+      this.scene.start('HangarScene', { returnTo: 'StageSelectScene' });
     });
 
     const launchBtn = this.add

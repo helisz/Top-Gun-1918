@@ -8,9 +8,14 @@ import { getUpgradeCost, PLANE_DEFS, UPGRADE_DEFS } from '../data/upgrades';
 export class HangarScene extends Phaser.Scene {
   private starText!: Phaser.GameObjects.Text;
   private rowGroup!: Phaser.GameObjects.Container;
+  private returnTo = 'MenuScene';
 
   constructor() {
     super('HangarScene');
+  }
+
+  public init(data?: { returnTo?: string }): void {
+    this.returnTo = data?.returnTo ?? 'MenuScene';
   }
 
   public create(): void {
@@ -37,10 +42,10 @@ export class HangarScene extends Phaser.Scene {
       .rectangle(54, 34, 80, 36, 0x2e2a25)
       .setStrokeStyle(1.5, 0xb8ad98)
       .setInteractive({ useHandCursor: true });
-    createCrispText(this, 54, 34, '← 选关', { fontSize: '14px', color: '#f4e4c1' }).setOrigin(0.5);
+    createCrispText(this, 54, 34, '← 返回', { fontSize: '14px', color: '#f4e4c1' }).setOrigin(0.5);
     backBtn.on('pointerdown', () => {
       audioManager.unlock();
-      this.scene.start('StageSelectScene');
+      this.scene.start(this.returnTo);
     });
 
     this.rowGroup = this.add.container(0, 0);

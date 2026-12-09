@@ -380,7 +380,7 @@ export class GameScene extends Phaser.Scene {
     this.setPaused(false);
     audioManager.setSlowMoFilter(false);
     this.scene.stop('HudScene');
-    this.scene.start('HangarScene');
+    this.scene.start('HangarScene', { returnTo: 'StageSelectScene' });
   }
 
   private bankPartialStarsOnExit(): void {

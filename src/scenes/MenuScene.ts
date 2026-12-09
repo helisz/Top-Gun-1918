@@ -84,7 +84,7 @@ export class MenuScene extends Phaser.Scene {
     hangarBtn.on('pointerdown', () => {
       audioManager.unlock();
       audioManager.playStarPickup();
-      this.scene.start('HangarScene');
+      this.scene.start('HangarScene', { returnTo: 'MenuScene' });
     });
 
     createCrispText(this, 
