@@ -101,7 +101,7 @@ class DevMenuImpl {
     this.actions = actions;
   }
 
-  /** Mobile hidden gesture: 5 rapid taps within 1.5s on title/version. */
+  /** Mobile hidden gesture: 5 rapid taps within 1.5s toggles Dev Mode ON/OFF and saves locally. */
   public registerSecretTap(): boolean {
     const now = performance.now();
     if (now - this.lastTapTime > 1500) {
@@ -111,8 +111,13 @@ class DevMenuImpl {
     this.tapCount++;
     if (this.tapCount >= 5) {
       this.tapCount = 0;
-      this.enable();
-      this.showToast('DEV MODE UNLOCKED (SAVED)');
+      if (this.enabled) {
+        this.disable();
+        this.showToast('DEV MODE CLOSED (SAVED)');
+      } else {
+        this.enable();
+        this.showToast('DEV MODE UNLOCKED (SAVED)');
+      }
       return true;
     }
     return false;

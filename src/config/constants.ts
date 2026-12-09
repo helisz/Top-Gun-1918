@@ -1,5 +1,25 @@
 export const GAME_WIDTH = 540;
-export const GAME_HEIGHT = 960;
+export const BASE_GAME_HEIGHT = 960;
+
+/**
+ * Responsive logical height:
+ * - On tall portrait phones (e.g. 19.5:9 / 20:9 / 21:9), expands height (up to 1280)
+ *   to fill 100% of the screen vertically with zero top/bottom black bars.
+ * - On standard 9:16, foldable square inner screens, or desktop, stays at 960
+ *   so Phaser.Scale.FIT centers the vertical game with left/right black bars.
+ */
+function computeResponsiveHeight(): number {
+  if (typeof window === 'undefined') return BASE_GAME_HEIGHT;
+  const w = window.innerWidth || GAME_WIDTH;
+  const h = window.innerHeight || BASE_GAME_HEIGHT;
+  const aspect = w / Math.max(h, 1);
+  if (aspect < GAME_WIDTH / BASE_GAME_HEIGHT) {
+    return Math.min(1280, Math.max(BASE_GAME_HEIGHT, Math.round(GAME_WIDTH / aspect)));
+  }
+  return BASE_GAME_HEIGHT;
+}
+
+export const GAME_HEIGHT = computeResponsiveHeight();
 
 /**
  * 6-layer depth stack designed for Dual-Camera isolation (WorldCamera vs ActionCamera)
