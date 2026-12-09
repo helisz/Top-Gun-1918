@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
+import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { saveManager } from '../core/SaveManager';
 import { getUpgradeCost, PLANE_DEFS, UPGRADE_DEFS } from '../data/upgrades';
@@ -13,10 +14,10 @@ export class HangarScene extends Phaser.Scene {
   }
 
   public create(): void {
+    setupLogicalCamera(this.cameras.main, true);
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x15181c);
 
-    this.add
-      .text(GAME_WIDTH / 2, 46, '协约国机库 · HANGAR', {
+    createCrispText(this, GAME_WIDTH / 2, 46, '协约国机库 · HANGAR', {
         fontFamily: 'Georgia, serif',
         fontSize: '28px',
         fontStyle: 'bold',
@@ -24,8 +25,7 @@ export class HangarScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.starText = this.add
-      .text(GAME_WIDTH - 18, 20, '', {
+    this.starText = createCrispText(this, GAME_WIDTH - 18, 20, '', {
         fontFamily: 'monospace',
         fontSize: '18px',
         fontStyle: 'bold',
@@ -37,7 +37,7 @@ export class HangarScene extends Phaser.Scene {
       .rectangle(54, 34, 80, 36, 0x2e2a25)
       .setStrokeStyle(1.5, 0xb8ad98)
       .setInteractive({ useHandCursor: true });
-    this.add.text(54, 34, '← 选关', { fontSize: '14px', color: '#f4e4c1' }).setOrigin(0.5);
+    createCrispText(this, 54, 34, '← 选关', { fontSize: '14px', color: '#f4e4c1' }).setOrigin(0.5);
     backBtn.on('pointerdown', () => {
       audioManager.unlock();
       this.scene.start('StageSelectScene');
@@ -64,8 +64,7 @@ export class HangarScene extends Phaser.Scene {
         .setStrokeStyle(2, selected ? 0x52b788 : unlocked ? 0x8f826c : 0x4a443c)
         .setInteractive({ useHandCursor: true });
 
-      const nameTxt = this.add
-        .text(px, planeY - 26, `${p.name}\n(${p.nation})`, {
+      const nameTxt = createCrispText(this, px, planeY - 26, `${p.name}\n(${p.nation})`, {
           fontFamily: 'monospace',
           fontSize: '12px',
           fontStyle: 'bold',
@@ -74,8 +73,7 @@ export class HangarScene extends Phaser.Scene {
         })
         .setOrigin(0.5);
 
-      const statusTxt = this.add
-        .text(px, planeY + 20, selected ? '✓ 已出战' : unlocked ? '点击切换' : `解锁 ★ ${p.unlockCost}`, {
+      const statusTxt = createCrispText(this, px, planeY + 20, selected ? '✓ 已出战' : unlocked ? '点击切换' : `解锁 ★ ${p.unlockCost}`, {
           fontFamily: 'sans-serif',
           fontSize: '12px',
           color: selected ? '#74c69d' : unlocked ? '#dcd3c0' : '#ffb703',
@@ -111,14 +109,14 @@ export class HangarScene extends Phaser.Scene {
         .rectangle(GAME_WIDTH / 2, y, 496, 94, 0x21252b)
         .setStrokeStyle(1.5, 0x454d59);
 
-      const title = this.add.text(38, y - 34, `${def.label}   Lv.${lvl}/${def.maxLevel}`, {
+      const title = createCrispText(this, 38, y - 34, `${def.label}   Lv.${lvl}/${def.maxLevel}`, {
         fontFamily: 'sans-serif',
         fontSize: '17px',
         fontStyle: 'bold',
         color: '#f4e4c1',
       });
 
-      const desc = this.add.text(38, y - 10, def.desc, {
+      const desc = createCrispText(this, 38, y - 10, def.desc, {
         fontFamily: 'sans-serif',
         fontSize: '12px',
         color: '#a8b0ba',
@@ -136,8 +134,7 @@ export class HangarScene extends Phaser.Scene {
         .setStrokeStyle(2, isMax ? 0x52b788 : canBuy ? 0xffd166 : 0x555c66)
         .setInteractive({ useHandCursor: canBuy });
 
-      const buyTxt = this.add
-        .text(GAME_WIDTH - 86, y, isMax ? 'MAX' : `升级\n★ ${cost}`, {
+      const buyTxt = createCrispText(this, GAME_WIDTH - 86, y, isMax ? 'MAX' : `升级\n★ ${cost}`, {
           fontFamily: 'monospace',
           fontSize: '14px',
           fontStyle: 'bold',

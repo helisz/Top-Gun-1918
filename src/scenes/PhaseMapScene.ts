@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
+import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { activeRun } from '../core/RunState';
 import { getStageDef } from '../data/stages';
@@ -29,6 +30,7 @@ export class PhaseMapScene extends Phaser.Scene {
   }
 
   public create(): void {
+    setupLogicalCamera(this.cameras.main, true);
     const stage = getStageDef(activeRun.stageId);
     const toPhase = this.dataIn.toPhase;
 
@@ -48,8 +50,7 @@ export class PhaseMapScene extends Phaser.Scene {
       grid.lineBetween(24, y, GAME_WIDTH - 24, y);
     }
 
-    this.add
-      .text(GAME_WIDTH / 2, 108, `STAGE ${stage.id} · ${stage.name}`, {
+    createCrispText(this, GAME_WIDTH / 2, 108, `STAGE ${stage.id} · ${stage.name}`, {
         fontFamily: 'Georgia, serif',
         fontSize: '26px',
         fontStyle: 'bold',
@@ -57,8 +58,7 @@ export class PhaseMapScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.add
-      .text(GAME_WIDTH / 2, 144, '战区航线进度图 · FLIGHT ROUTE', {
+    createCrispText(this, GAME_WIDTH / 2, 144, '战区航线进度图 · FLIGHT ROUTE', {
         fontFamily: 'monospace',
         fontSize: '13px',
         color: '#d4a359',
@@ -105,8 +105,7 @@ export class PhaseMapScene extends Phaser.Scene {
       const stroke = current ? 0xffd166 : done ? 0x74c69d : 0x8f7e62;
 
       this.add.circle(pt.x, pt.y, current ? 30 : 24, fill).setStrokeStyle(current ? 3.5 : 2, stroke);
-      this.add
-        .text(pt.x, pt.y, done ? '✓' : icons[idx], {
+      createCrispText(this, pt.x, pt.y, done ? '✓' : icons[idx], {
           fontSize: current ? '22px' : '18px',
           color: '#fff8eb',
         })
@@ -114,8 +113,7 @@ export class PhaseMapScene extends Phaser.Scene {
 
       const labelX = pt.x < GAME_WIDTH / 2 ? pt.x + 42 : pt.x - 42;
       const originX = pt.x < GAME_WIDTH / 2 ? 0 : 1;
-      this.add
-        .text(labelX, pt.y, `P${pNum} ${cfg.title}`, {
+      createCrispText(this, labelX, pt.y, `P${pNum} ${cfg.title}`, {
           fontFamily: 'sans-serif',
           fontSize: current ? '15px' : '13px',
           fontStyle: current ? 'bold' : 'normal',
@@ -142,8 +140,7 @@ export class PhaseMapScene extends Phaser.Scene {
     });
 
     if (this.dataIn.penaltyApplied) {
-      this.add
-        .text(GAME_WIDTH / 2, 790, '⚠ 强行突进惩罚：-30% 阶段星星 · 70% 血量开局', {
+      createCrispText(this, GAME_WIDTH / 2, 790, '⚠ 强行突进惩罚：-30% 阶段星星 · 70% 血量开局', {
           fontFamily: 'sans-serif',
           fontSize: '13px',
           fontStyle: 'bold',
@@ -153,8 +150,7 @@ export class PhaseMapScene extends Phaser.Scene {
     }
 
     const nextCfg = stage.phases[toIdx];
-    this.add
-      .text(GAME_WIDTH / 2, 835, `即将进入：Phase ${toPhase} — ${nextCfg.title}`, {
+    createCrispText(this, GAME_WIDTH / 2, 835, `即将进入：Phase ${toPhase} — ${nextCfg.title}`, {
         fontFamily: 'sans-serif',
         fontSize: '16px',
         fontStyle: 'bold',
@@ -162,8 +158,7 @@ export class PhaseMapScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.add
-      .text(GAME_WIDTH / 2, 870, '点击任意处立即出发', {
+    createCrispText(this, GAME_WIDTH / 2, 870, '点击任意处立即出发', {
         fontFamily: 'monospace',
         fontSize: '12px',
         color: '#bfb5a2',

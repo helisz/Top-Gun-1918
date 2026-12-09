@@ -94,19 +94,21 @@ export class EntityVisualRig {
   }
 
   public setPosition(x: number, y: number, altitudeScale = 1): void {
-    this.body.setPosition(x, y);
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    this.body.setPosition(rx, ry);
     if (this.shadow) {
       this.shadow.setPosition(
-        x + this.shadowOffset.x * altitudeScale,
-        y + this.shadowOffset.y * altitudeScale
+        Math.round(rx + this.shadowOffset.x * altitudeScale),
+        Math.round(ry + this.shadowOffset.y * altitudeScale)
       );
       this.shadow.setScale(0.75 + 0.15 * (2 - altitudeScale));
     }
     if (this.propeller) {
-      this.propeller.setPosition(x + this.propellerOffset.x, y + this.propellerOffset.y);
+      this.propeller.setPosition(Math.round(rx + this.propellerOffset.x), Math.round(ry + this.propellerOffset.y));
     }
     if (this.turret) {
-      this.turret.setPosition(x + this.turretOffset.x, y + this.turretOffset.y);
+      this.turret.setPosition(Math.round(rx + this.turretOffset.x), Math.round(ry + this.turretOffset.y));
     }
   }
 

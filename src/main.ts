@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from './config/constants';
+import { RENDER_DPR } from './config/render';
 import { devMenu } from './debug/DevMenu';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
@@ -12,24 +13,36 @@ import { StageSelectScene } from './scenes/StageSelectScene';
 
 devMenu.init();
 
+const backingWidth = Math.round(GAME_WIDTH * RENDER_DPR);
+const backingHeight = Math.round(GAME_HEIGHT * RENDER_DPR);
+
+/**
+ * Hybrid Crisp-UI + Sharp-Pixel-Art Phaser 3 configuration:
+ * - Backing canvas scales by RENDER_DPR (up to 2x = 1080x1920) while each scene camera
+ *   zooms by RENDER_DPR so logical coordinates stay 540x960.
+ * - pixelArt is false globally so UI Text textures can use LINEAR filtering at up to 3x resolution;
+ *   every game-world pixel texture explicitly uses FilterMode.NEAREST in TextureFactory.
+ */
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'game-container',
-  width: GAME_WIDTH,
-  height: GAME_HEIGHT,
+  width: backingWidth,
+  height: backingHeight,
   backgroundColor: '#141210',
-  pixelArt: true,
-  antialias: false,
+  pixelArt: false,
+  antialias: true,
   roundPixels: true,
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: GAME_WIDTH,
-    height: GAME_HEIGHT,
+    width: backingWidth,
+    height: backingHeight,
   },
   render: {
     powerPreference: 'high-performance',
-    pixelArt: true,
+    pixelArt: false,
+    antialias: true,
+    roundPixels: true,
     transparent: false,
   },
   scene: [

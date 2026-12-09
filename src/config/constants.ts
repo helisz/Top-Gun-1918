@@ -52,13 +52,17 @@ export interface SafeAreaInsets {
   right: number;
 }
 
-/** Reads CSS env(safe-area-inset-*) converted into logical game pixels. */
-export function getSafeAreaInsets(scaleY = 1, scaleX = 1): SafeAreaInsets {
+/** Reads CSS env(safe-area-inset-*) converted into logical 540x960 game pixels. */
+export function getSafeAreaInsets(canvas?: HTMLCanvasElement | null): SafeAreaInsets {
   const style = getComputedStyle(document.documentElement);
   const parsePx = (prop: string): number => {
     const val = parseFloat(style.getPropertyValue(prop));
     return Number.isFinite(val) ? val : 0;
   };
+  const cssW = canvas?.clientWidth || window.innerWidth || GAME_WIDTH;
+  const cssH = canvas?.clientHeight || window.innerHeight || GAME_HEIGHT;
+  const scaleX = cssW / GAME_WIDTH;
+  const scaleY = cssH / GAME_HEIGHT;
   return {
     top: Math.round(parsePx('--sat') / Math.max(scaleY, 0.01)),
     bottom: Math.round(parsePx('--sab') / Math.max(scaleY, 0.01)),

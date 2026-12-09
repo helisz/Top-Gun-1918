@@ -676,5 +676,22 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.generateTexture('terrain_ruhr_night', 256, 256);
     g.destroy();
   }
+
+  // Enforce NEAREST filtering on every pixel-art & terrain texture so game world stays razor-sharp
+  const pixelKeys = [
+    ...Object.values(TEXTURES),
+    'terrain_ocean',
+    'terrain_city_marne',
+    'terrain_jungle',
+    'terrain_desert',
+    'terrain_city_london',
+    'terrain_volcano',
+    'terrain_ruhr_night',
+  ];
+  for (const key of pixelKeys) {
+    if (scene.textures.exists(key)) {
+      scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+  }
 }
 

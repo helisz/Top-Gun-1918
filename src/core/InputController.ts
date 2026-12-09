@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, tuning } from '../config/constants';
+import { toLogicalPoint } from '../config/render';
 import { audioManager } from './AudioManager';
 
 export interface InputCallbacks {
@@ -71,11 +72,12 @@ export class InputController {
 
   private handlePointerDown(pointer: Phaser.Input.Pointer): void {
     audioManager.unlock();
+    const pt = toLogicalPoint(pointer);
 
     if (this.activePointerId === null) {
       this.activePointerId = pointer.id;
-      this.lastPointerX = pointer.x;
-      this.lastPointerY = pointer.y;
+      this.lastPointerX = pt.x;
+      this.lastPointerY = pt.y;
       this.isTouching = true;
       this.hasStartedTouch = true;
     } else if (pointer.id !== this.activePointerId) {
@@ -86,12 +88,13 @@ export class InputController {
 
   private handlePointerMove(pointer: Phaser.Input.Pointer): void {
     if (pointer.id !== this.activePointerId || !pointer.isDown) return;
-    const dx = (pointer.x - this.lastPointerX) * tuning.dragSensitivity;
-    const dy = (pointer.y - this.lastPointerY) * tuning.dragSensitivity;
+    const pt = toLogicalPoint(pointer);
+    const dx = (pt.x - this.lastPointerX) * tuning.dragSensitivity;
+    const dy = (pt.y - this.lastPointerY) * tuning.dragSensitivity;
     this.deltaX += dx;
     this.deltaY += dy;
-    this.lastPointerX = pointer.x;
-    this.lastPointerY = pointer.y;
+    this.lastPointerX = pt.x;
+    this.lastPointerY = pt.y;
   }
 
   private handlePointerUp(pointer: Phaser.Input.Pointer): void {

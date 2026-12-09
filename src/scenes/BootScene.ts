@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { waitForFontsReady } from '../config/render';
 import { generateProceduralTextures } from '../visuals/TextureFactory';
 
 export class BootScene extends Phaser.Scene {
@@ -8,6 +9,8 @@ export class BootScene extends Phaser.Scene {
 
   public create(): void {
     generateProceduralTextures(this);
-    this.scene.start('MenuScene');
+    void waitForFontsReady().then(() => {
+      this.scene.start('MenuScene');
+    });
   }
 }

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
+import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { startNewRun } from '../core/RunState';
 import { DifficultyId, saveManager } from '../core/SaveManager';
@@ -25,11 +26,11 @@ export class StageSelectScene extends Phaser.Scene {
   }
 
   public create(): void {
+    setupLogicalCamera(this.cameras.main, true);
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x161411);
 
     // Header
-    this.add
-      .text(GAME_WIDTH / 2, 54, '战区选择 · 8 大地貌', {
+    createCrispText(this, GAME_WIDTH / 2, 54, '战区选择 · 8 大地貌', {
         fontFamily: 'Georgia, serif',
         fontSize: '30px',
         fontStyle: 'bold',
@@ -37,8 +38,7 @@ export class StageSelectScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.starBalanceText = this.add
-      .text(GAME_WIDTH - 20, 22, `★ ${saveManager.get().stars}`, {
+    this.starBalanceText = createCrispText(this, GAME_WIDTH - 20, 22, `★ ${saveManager.get().stars}`, {
         fontFamily: 'monospace',
         fontSize: '18px',
         fontStyle: 'bold',
@@ -51,8 +51,7 @@ export class StageSelectScene extends Phaser.Scene {
       .rectangle(52, 34, 76, 36, 0x2e2a25)
       .setStrokeStyle(1.5, 0xb8ad98)
       .setInteractive({ useHandCursor: true });
-    this.add
-      .text(52, 34, '← 返回', { fontFamily: 'sans-serif', fontSize: '14px', color: '#f4e4c1' })
+    createCrispText(this, 52, 34, '← 返回', { fontFamily: 'sans-serif', fontSize: '14px', color: '#f4e4c1' })
       .setOrigin(0.5);
     backBtn.on('pointerdown', () => {
       audioManager.unlock();
@@ -70,8 +69,7 @@ export class StageSelectScene extends Phaser.Scene {
 
     this.add.rectangle(GAME_WIDTH / 2, cardY - 30, 416, 170, 0x000000, 0.25);
 
-    this.biomeTag = this.add
-      .text(GAME_WIDTH / 2, cardY - 90, '', {
+    this.biomeTag = createCrispText(this, GAME_WIDTH / 2, cardY - 90, '', {
         fontFamily: 'monospace',
         fontSize: '14px',
         fontStyle: 'bold',
@@ -81,8 +79,7 @@ export class StageSelectScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.stageTitle = this.add
-      .text(GAME_WIDTH / 2, cardY + 76, '', {
+    this.stageTitle = createCrispText(this, GAME_WIDTH / 2, cardY + 76, '', {
         fontFamily: 'Georgia, serif',
         fontSize: '26px',
         fontStyle: 'bold',
@@ -90,8 +87,7 @@ export class StageSelectScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.bossText = this.add
-      .text(GAME_WIDTH / 2, cardY + 108, '', {
+    this.bossText = createCrispText(this, GAME_WIDTH / 2, cardY + 108, '', {
         fontFamily: 'monospace',
         fontSize: '14px',
         color: '#ff9b85',
@@ -103,7 +99,7 @@ export class StageSelectScene extends Phaser.Scene {
       .circle(32, cardY, 24, 0x2e2a25, 0.92)
       .setStrokeStyle(2, 0xf4e4c1)
       .setInteractive({ useHandCursor: true });
-    this.add.text(32, cardY, '◀', { fontSize: '20px', color: '#f4e4c1' }).setOrigin(0.5);
+    createCrispText(this, 32, cardY, '◀', { fontSize: '20px', color: '#f4e4c1' }).setOrigin(0.5);
     prevBtn.on('pointerdown', () => {
       audioManager.unlock();
       this.selectedIdx = (this.selectedIdx - 1 + STAGE_DEFS.length) % STAGE_DEFS.length;
@@ -114,7 +110,7 @@ export class StageSelectScene extends Phaser.Scene {
       .circle(GAME_WIDTH - 32, cardY, 24, 0x2e2a25, 0.92)
       .setStrokeStyle(2, 0xf4e4c1)
       .setInteractive({ useHandCursor: true });
-    this.add.text(GAME_WIDTH - 32, cardY, '▶', { fontSize: '20px', color: '#f4e4c1' }).setOrigin(0.5);
+    createCrispText(this, GAME_WIDTH - 32, cardY, '▶', { fontSize: '20px', color: '#f4e4c1' }).setOrigin(0.5);
     nextBtn.on('pointerdown', () => {
       audioManager.unlock();
       this.selectedIdx = (this.selectedIdx + 1) % STAGE_DEFS.length;
@@ -123,8 +119,7 @@ export class StageSelectScene extends Phaser.Scene {
 
     // 5-Phase Route Preview Strip
     const stripY = 445;
-    this.add
-      .text(GAME_WIDTH / 2, stripY - 34, '本关 5 阶段路线（含奖励关与战地商人）', {
+    createCrispText(this, GAME_WIDTH / 2, stripY - 34, '本关 5 阶段路线（含奖励关与战地商人）', {
         fontFamily: 'sans-serif',
         fontSize: '13px',
         color: '#bfb5a2',
@@ -141,8 +136,7 @@ export class StageSelectScene extends Phaser.Scene {
     for (let i = 0; i < 5; i++) {
       const nx = 70 + i * 100;
       this.add.circle(nx, stripY, 26, colors[i]).setStrokeStyle(2, 0xf4e4c1);
-      const t = this.add
-        .text(nx, stripY, icons[i], {
+      const t = createCrispText(this, nx, stripY, icons[i], {
           fontFamily: 'sans-serif',
           fontSize: '11px',
           fontStyle: 'bold',
@@ -155,8 +149,7 @@ export class StageSelectScene extends Phaser.Scene {
 
     // Difficulty Selector (4 tiers)
     const diffY = 550;
-    this.add
-      .text(GAME_WIDTH / 2, diffY - 34, '难度等级（越高星星倍率越高）', {
+    createCrispText(this, GAME_WIDTH / 2, diffY - 34, '难度等级（越高星星倍率越高）', {
         fontFamily: 'sans-serif',
         fontSize: '13px',
         color: '#bfb5a2',
@@ -171,8 +164,7 @@ export class StageSelectScene extends Phaser.Scene {
         .setStrokeStyle(2, 0x736958)
         .setInteractive({ useHandCursor: true });
       const info = DIFFICULTY_MULT[d];
-      const txt = this.add
-        .text(bx, diffY, `${info.label}\n${info.starMult}x ★`, {
+      const txt = createCrispText(this, bx, diffY, `${info.label}\n${info.starMult}x ★`, {
           fontFamily: 'monospace',
           fontSize: '12px',
           color: '#dcd3c0',
@@ -189,8 +181,7 @@ export class StageSelectScene extends Phaser.Scene {
 
     // 4-Medal Status Strip
     const medalY = 640;
-    this.add
-      .text(GAME_WIDTH / 2, medalY - 28, '本关 4 枚勋章进度', {
+    createCrispText(this, GAME_WIDTH / 2, medalY - 28, '本关 4 枚勋章进度', {
         fontFamily: 'sans-serif',
         fontSize: '13px',
         color: '#bfb5a2',
@@ -201,8 +192,7 @@ export class StageSelectScene extends Phaser.Scene {
     for (let i = 0; i < 4; i++) {
       const mx = 86 + i * 122;
       this.add.rectangle(mx, medalY + 6, 112, 34, 0x211d18).setStrokeStyle(1, 0x544b3d);
-      const mt = this.add
-        .text(mx, medalY + 6, '', {
+      const mt = createCrispText(this, mx, medalY + 6, '', {
           fontFamily: 'sans-serif',
           fontSize: '11px',
           color: '#8c8370',
@@ -216,8 +206,7 @@ export class StageSelectScene extends Phaser.Scene {
       .rectangle(140, 775, 200, 62, 0x3b4c5e)
       .setStrokeStyle(2, 0xf4e4c1)
       .setInteractive({ useHandCursor: true });
-    this.add
-      .text(140, 775, '机库升级', {
+    createCrispText(this, 140, 775, '机库升级', {
         fontFamily: 'sans-serif',
         fontSize: '20px',
         fontStyle: 'bold',
@@ -233,8 +222,7 @@ export class StageSelectScene extends Phaser.Scene {
       .rectangle(380, 775, 230, 62, 0xb84a27)
       .setStrokeStyle(3, 0xffd166)
       .setInteractive({ useHandCursor: true });
-    this.add
-      .text(380, 775, '出击 SORTIE ▶', {
+    createCrispText(this, 380, 775, '出击 SORTIE ▶', {
         fontFamily: 'sans-serif',
         fontSize: '22px',
         fontStyle: 'bold',

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT, GAME_WIDTH, tuning } from '../config/constants';
+import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { InputController } from '../core/InputController';
 import { PoolManager } from '../core/PoolManager';
@@ -60,10 +61,10 @@ export class GameScene extends Phaser.Scene {
     this.hitstopTimer = 0;
     this.sceneAge = 0;
 
-    // 1. Dual-Camera Isolation Skeleton (WorldCamera vs ActionCamera)
-    this.worldCam = this.cameras.main;
+    // 1. Dual-Camera Isolation Skeleton (pixel-aligned WorldCamera vs ActionCamera)
+    this.worldCam = setupLogicalCamera(this.cameras.main, true);
     this.worldCam.setBackgroundColor(this.stageDef.bgTint);
-    this.actionCam = this.cameras.add(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    this.actionCam = setupLogicalCamera(this.cameras.add(0, 0, this.scale.width, this.scale.height), true);
 
     // 2. Biome Terrain & Low Parallax Clouds
     this.terrain = this.add
@@ -122,8 +123,7 @@ export class GameScene extends Phaser.Scene {
 
     this.debugLabels = [];
     for (let i = 0; i < 20; i++) {
-      const lbl = this.add
-        .text(-100, -100, '', {
+      const lbl = createCrispText(this, -100, -100, '', {
           fontFamily: 'monospace',
           fontSize: '10px',
           color: '#00ff88',
@@ -598,7 +598,14 @@ export class GameScene extends Phaser.Scene {
     const rawDtSec = Math.min(rawDeltaMs / 1000, 0.05);
     const frozen = this.paused || this.merchantActive;
     const timeScale = frozen ? 0 : this.inputCtrl.updateTimeScale(rawDtSec);
-    devMenu.updatePerf(this.game.loop.actualFps, rawDeltaMs, this.pools.getStats(), timeScale);
+    devMenu.updatePerf(
+      this.game.loop.actualFps,
+      rawDeltaMs,
+      this.pools.getStats(),
+      timeScale,
+      this.scale.width,
+      this.scale.height
+    );
 
     if (frozen) return;
 

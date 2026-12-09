@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
+import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { saveManager } from '../core/SaveManager';
 import { devMenu } from '../debug/DevMenu';
@@ -14,14 +15,14 @@ export class MenuScene extends Phaser.Scene {
   }
 
   public create(): void {
+    setupLogicalCamera(this.cameras.main, true);
     this.bgTile = this.add
       .tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, TEXTURES.TERRAIN_TILE)
       .setTint(0x888374);
 
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x16120e, 0.54);
 
-    const title = this.add
-      .text(GAME_WIDTH / 2, 185, 'TOP-GUN\n1918', {
+    const title = createCrispText(this, GAME_WIDTH / 2, 185, 'TOP-GUN\n1918', {
         fontFamily: 'Georgia, serif',
         fontSize: '64px',
         fontStyle: 'bold',
@@ -35,8 +36,7 @@ export class MenuScene extends Phaser.Scene {
 
     title.on('pointerdown', () => devMenu.registerSecretTap());
 
-    this.add
-      .text(GAME_WIDTH / 2, 292, '8 大地貌战区  •  5 阶段战役  •  多部件 BOSS', {
+    createCrispText(this, GAME_WIDTH / 2, 292, '8 大地貌战区  •  5 阶段战役  •  多部件 BOSS', {
         fontFamily: 'monospace',
         fontSize: '14px',
         color: '#ffb703',
@@ -53,8 +53,7 @@ export class MenuScene extends Phaser.Scene {
       .setStrokeStyle(3, 0xffd166)
       .setInteractive({ useHandCursor: true });
 
-    this.add
-      .text(GAME_WIDTH / 2, 555, '战役出击 · 选关', {
+    createCrispText(this, GAME_WIDTH / 2, 555, '战役出击 · 选关', {
         fontFamily: 'sans-serif',
         fontSize: '25px',
         fontStyle: 'bold',
@@ -74,8 +73,7 @@ export class MenuScene extends Phaser.Scene {
       .setStrokeStyle(2, 0xf4e4c1)
       .setInteractive({ useHandCursor: true });
 
-    this.add
-      .text(GAME_WIDTH / 2, 646, `协约国机库  (★ ${saveManager.get().stars})`, {
+    createCrispText(this, GAME_WIDTH / 2, 646, `协约国机库  (★ ${saveManager.get().stars})`, {
         fontFamily: 'sans-serif',
         fontSize: '19px',
         fontStyle: 'bold',
@@ -89,8 +87,7 @@ export class MenuScene extends Phaser.Scene {
       this.scene.start('HangarScene');
     });
 
-    this.add
-      .text(
+    createCrispText(this, 
         GAME_WIDTH / 2,
         758,
         '• 单指按住任意位置拖拽（自动开火）\n• 松手触发 0.25x 子弹时间 + 快捷技能\n• 双指点击 / 空格键：释放高爆航弹',
@@ -104,8 +101,7 @@ export class MenuScene extends Phaser.Scene {
       )
       .setOrigin(0.5);
 
-    const ver = this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT - 40, 'v0.2.0  (连点标题或此处 5 次开启/保存开发者模式)', {
+    const ver = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT - 40, 'v0.2.0  (连点标题或此处 5 次开启/保存开发者模式)', {
         fontFamily: 'monospace',
         fontSize: '12px',
         color: '#9c927d',
