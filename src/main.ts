@@ -89,10 +89,12 @@ game.events.once('ready', () => {
     if (heightChanged) {
       const nextW = Math.round(GAME_WIDTH * RENDER_DPR);
       const nextH = Math.round(getGameHeight() * RENDER_DPR);
-      game.scale.resize(nextW, nextH);
+      // MUST use setGameSize (not resize) in Scale.FIT so displaySize updates its aspectRatio!
+      game.scale.setGameSize(nextW, nextH);
       game.events.emit('game:viewportResized', { width: GAME_WIDTH, height: getGameHeight() });
+    } else {
+      game.scale.refresh();
     }
-    game.scale.refresh();
 
     const blockedLandscape = window.matchMedia(
       '(pointer: coarse) and (min-aspect-ratio: 4/3) and (max-height: 540px)'

@@ -10,9 +10,10 @@ export const BASE_GAME_HEIGHT = 960;
  */
 function computeResponsiveHeight(): number {
   if (typeof window === 'undefined') return BASE_GAME_HEIGHT;
+  const container = typeof document !== 'undefined' ? document.getElementById('game-container') : null;
   const vv = window.visualViewport;
-  const w = vv?.width || window.innerWidth || GAME_WIDTH;
-  const h = vv?.height || window.innerHeight || BASE_GAME_HEIGHT;
+  const w = container?.clientWidth || vv?.width || window.innerWidth || GAME_WIDTH;
+  const h = container?.clientHeight || vv?.height || window.innerHeight || BASE_GAME_HEIGHT;
   const aspect = w / Math.max(h, 1);
   if (aspect < GAME_WIDTH / BASE_GAME_HEIGHT) {
     return Math.min(1440, Math.max(BASE_GAME_HEIGHT, Math.round(GAME_WIDTH / aspect)));
