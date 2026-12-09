@@ -5,7 +5,7 @@ import { audioManager } from '../core/AudioManager';
 import { activeRun } from '../core/RunState';
 import { getStageDef } from '../data/stages';
 import { createBrassPanel, createBrassPill } from '../ui/VintageUi';
-import { TEXTURES } from '../visuals/TextureFactory';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 export interface PhaseMapData {
   fromPhase: number; // 0 if starting stage
@@ -125,7 +125,9 @@ export class PhaseMapScene extends Phaser.Scene {
     const startPt = this.dataIn.fromPhase === 0 ? { x: 165, y: 785 } : nodes[fromIdx];
     const endPt = nodes[toIdx];
 
-    const plane = this.add.image(startPt.x, startPt.y, TEXTURES.PLAYER_LEVEL).setScale(0.75);
+    const plane = this.add
+      .image(startPt.x, startPt.y, TEXTURES.PLAYER_LEVEL)
+      .setScale(0.75 * getTextureBaseScale(this, TEXTURES.PLAYER_LEVEL));
     plane.setRotation(Math.atan2(endPt.y - startPt.y, endPt.x - startPt.x) + Math.PI / 2);
 
     this.tweens.add({

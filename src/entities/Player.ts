@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT, GAME_WIDTH, tuning } from '../config/constants';
 import { audioManager } from '../core/AudioManager';
 import { EntityVisualRig } from '../visuals/EntityVisualRig';
-import { TEXTURES } from '../visuals/TextureFactory';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 export type PlayerBankState =
   | 'BANK_LEFT_MAX'
@@ -81,15 +81,16 @@ export class Player {
       .setDepth(DEPTH.PLAYER + 2)
       .setVisible(false);
 
+    const wingBase = getTextureBaseScale(scene, TEXTURES.PLAYER_LEVEL);
     this.wingmanLeft = scene.add
       .image(this.x - 54, this.y + 24, TEXTURES.PLAYER_LEVEL)
-      .setScale(0.62)
+      .setScale(0.62 * wingBase)
       .setTint(0xb7e4c7)
       .setDepth(DEPTH.PLAYER - 1)
       .setVisible(false);
     this.wingmanRight = scene.add
       .image(this.x + 54, this.y + 24, TEXTURES.PLAYER_LEVEL)
-      .setScale(0.62)
+      .setScale(0.62 * wingBase)
       .setTint(0xb7e4c7)
       .setDepth(DEPTH.PLAYER - 1)
       .setVisible(false);

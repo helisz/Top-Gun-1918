@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { getTextureBaseScale } from './TextureFactory';
 
 export interface SocketOffset {
   x: number;
@@ -30,7 +31,7 @@ export interface EntityRigConfig {
 
 /**
  * Asset-ready visual rig contract.
- * Decouples gameplay entities from rendering so Phase 5 HD-2D pixel atlases,
+ * Decouples gameplay entities from rendering so 4x HD watercolor sprites,
  * normal maps, or Spine rigs can be swapped in with zero gameplay logic changes.
  */
 export class EntityVisualRig {
@@ -41,9 +42,12 @@ export class EntityVisualRig {
   public readonly sockets: RigSockets;
   public readonly normalMapKey?: string;
 
+  private readonly sceneRef: Phaser.Scene;
   private readonly shadowOffset: { x: number; y: number };
   private readonly propellerOffset: { x: number; y: number };
   private readonly turretOffset: { x: number; y: number };
+  private shadowBaseScale = 1;
+  private propBaseScale = 1;
 
   private hitFlashTimer = 0;
   private isFlashing = false;
@@ -51,6 +55,7 @@ export class EntityVisualRig {
   private stateLabel = 'IDLE';
 
   constructor(scene: Phaser.Scene, config: EntityRigConfig) {
+    this.sceneRef = scene;
     this.sockets = config.sockets;
     this.normalMapKey = config.normalMapKey;
     this.shadowOffset = config.shadowOffset ?? { x: 18, y: 24 };
@@ -58,23 +63,31 @@ export class EntityVisualRig {
     this.turretOffset = config.turretOffset ?? { x: 0, y: 0 };
 
     if (config.shadowTexture) {
+      this.shadowBaseScale = getTextureBaseScale(scene, config.shadowTexture);
       this.shadow = scene.add
         .image(config.x + this.shadowOffset.x, config.y + this.shadowOffset.y, config.shadowTexture)
         .setDepth(config.shadowDepth ?? config.bodyDepth - 30)
+        .setScale(this.shadowBaseScale)
         .setAlpha(0.45);
     }
 
-    this.body = scene.add.image(config.x, config.y, config.bodyTexture).setDepth(config.bodyDepth);
+    this.body = scene.add
+      .image(config.x, config.y, config.bodyTexture)
+      .setScale(getTextureBaseScale(scene, config.bodyTexture))
+      .setDepth(config.bodyDepth);
 
     if (config.propellerTexture) {
+      this.propBaseScale = getTextureBaseScale(scene, config.propellerTexture);
       this.propeller = scene.add
         .image(config.x + this.propellerOffset.x, config.y + this.propellerOffset.y, config.propellerTexture)
+        .setScale(this.propBaseScale)
         .setDepth(config.bodyDepth + 1);
     }
 
     if (config.turretTexture) {
       this.turret = scene.add
         .image(config.x + this.turretOffset.x, config.y + this.turretOffset.y, config.turretTexture)
+        .setScale(getTextureBaseScale(scene, config.turretTexture))
         .setDepth(config.bodyDepth + 1);
     }
   }
@@ -89,7 +102,7 @@ export class EntityVisualRig {
 
   public setTexture(key: string): void {
     if (this.body.texture.key !== key) {
-      this.body.setTexture(key);
+      this.body.setTexture(key).setScale(getTextureBaseScale(this.sceneRef, key));
     }
   }
 
@@ -102,7 +115,7 @@ export class EntityVisualRig {
         Math.round(rx + this.shadowOffset.x * altitudeScale),
         Math.round(ry + this.shadowOffset.y * altitudeScale)
       );
-      this.shadow.setScale(0.75 + 0.15 * (2 - altitudeScale));
+      this.shadow.setScale((0.75 + 0.15 * (2 - altitudeScale)) * this.shadowBaseScale);
     }
     if (this.propeller) {
       this.propeller.setPosition(Math.round(rx + this.propellerOffset.x), Math.round(ry + this.propellerOffset.y));

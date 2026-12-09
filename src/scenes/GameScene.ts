@@ -13,7 +13,7 @@ import { Boss } from '../entities/Boss';
 import { EnemyArchetype } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { HD2D_POSTFX_KEY, Hd2dWorldPostFx } from '../visuals/Hd2dPostFx';
-import { TEXTURES } from '../visuals/TextureFactory';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 interface AmbientMote {
   x: number;
@@ -107,8 +107,10 @@ export class GameScene extends Phaser.Scene {
     this.actionCam = setupLogicalCamera(this.cameras.add(0, 0, this.scale.width, this.scale.height), true);
 
     // 2. Biome Terrain & Low Parallax Clouds
+    const terrainTileScale = getTextureBaseScale(this, this.stageDef.terrainKey);
     this.terrain = this.add
       .tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, this.stageDef.terrainKey)
+      .setTileScale(terrainTileScale)
       .setDepth(DEPTH.GROUND_TERRAIN);
     this.actionCam.ignore(this.terrain);
 
@@ -122,7 +124,7 @@ export class GameScene extends Phaser.Scene {
         desert: 0xe6d6bc,
         jungle: 0xb8ccb5,
         city_marne: 0xd4c9b8,
-        wetland: 0xc8c5b8,
+        wetland: 0xd8d5c8,
       };
       this.lights.enable().setAmbientColor(ambientByBiome[this.stageDef.biome] ?? 0xc8c5b8);
       this.playerLight = this.lights.addLight(GAME_WIDTH / 2, GAME_HEIGHT * 0.78, 220, 0xffd28a, 1.05);
@@ -141,11 +143,12 @@ export class GameScene extends Phaser.Scene {
     this.syncHd2dPipeline();
 
     this.clouds = [];
+    const cloudBase = getTextureBaseScale(this, TEXTURES.CLOUD);
     for (let i = 0; i < 4; i++) {
       const c = this.add
         .image(Math.random() * GAME_WIDTH, (GAME_HEIGHT / 4) * i, TEXTURES.CLOUD)
         .setDepth(DEPTH.LOW_CLOUDS)
-        .setScale(1.4 + Math.random() * 0.9);
+        .setScale((1.4 + Math.random() * 0.9) * cloudBase);
       this.clouds.push(c);
       this.actionCam.ignore(c);
     }

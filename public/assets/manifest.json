@@ -2,5 +2,16 @@
   "style": "ghibli_watercolor_4x",
   "filter": "linear",
   "hdScale": 4,
-  "overrides": []
+  "overrides": [
+    "player_bank_l2",
+    "player_bank_l1",
+    "player_level",
+    "player_bank_r1",
+    "player_bank_r2",
+    "enemy_fokker",
+    "enemy_albatros",
+    "enemy_supply",
+    "enemy_balloon",
+    "terrain_wetland"
+  ]
 }

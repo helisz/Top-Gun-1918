@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""
+Automatic Contact-Sheet Slicer & Background Remover for Top-Gun 1918 (4x Ghibli Watercolor).
+- Flood-fills pure/near-white background ONLY from outer image borders (protects interior white roundels/crosses/parachutes).
+- Softly de-fringes 1px border halo for clean watercolor ink edges over any terrain.
+- Detects distinct sprites via Connected Components (immune to AI grid drift!), sorts left-to-right (or top-to-bottom),
+  crops tightly, and centers each sprite into its exact 4x HD canvas.
+"""
+
+from collections import deque
+import json
+import os
+import sys
+from PIL import Image
+
+
+def remove_white_bg_floodfill(img: Image.Image) -> Image.Image:
+    rgba = img.convert("RGBA")
+    w, h = rgba.size
+    px = rgba.load()
+
+    def is_bg_candidate(r: int, g: int, b: int) -> bool:
+        hi = max(r, g, b)
+        lo = min(r, g, b)
+        return lo >= 228 and (hi - lo) <= 24
+
+    visited = bytearray(w * h)
+    q = deque()
+
+    # Seed BFS from all 4 outer borders
+    for x in range(w):
+        for y in (0, h - 1):
+            r, g, b, _ = px[x, y]
+            if is_bg_candidate(r, g, b):
+                idx = y * w + x
+                if not visited[idx]:
+                    visited[idx] = 1
+                    q.append((x, y))
+    for y in range(h):
+        for x in (0, w - 1):
+            r, g, b, _ = px[x, y]
+            if is_bg_candidate(r, g, b):
+                idx = y * w + x
+                if not visited[idx]:
+                    visited[idx] = 1
+                    q.append((x, y))
+
+    while q:
+        x, y = q.popleft()
+        px[x, y] = (0, 0, 0, 0)
+        for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if 0 <= nx < w and 0 <= ny < h:
+                idx = ny * w + nx
+                if not visited[idx]:
+                    r, g, b, _ = px[nx, ny]
+                    if is_bg_candidate(r, g, b):
+                        visited[idx] = 1
+                        q.append((nx, ny))
+
+    # Gentle 1-pass anti-halo feathering on pixels directly touching removed background
+    for y in range(1, h - 1):
+        for x in range(1, w - 1):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            if visited[(y - 1) * w + x] or visited[(y + 1) * w + x] or visited[y * w + (x - 1)] or visited[y * w + (x + 1)]:
+                hi = max(r, g, b)
+                lo = min(r, g, b)
+                avg = (r + g + b) // 3
+                if avg >= 200 and (hi - lo) <= 32:
+                    new_a = max(0, min(255, int((236 - avg) * 6)))
+                    px[x, y] = (r, g, b, new_a)
+
+    return rgba
+
+
+def find_sprite_bboxes(rgba: Image.Image, min_area_ratio: float = 0.002) -> list[tuple[int, int, int, int]]:
+    # Downsample 4x for ultra-fast connected component detection
+    scale = 4
+    w, h = rgba.size
+    sw, sh = max(1, w // scale), max(1, h // scale)
+    alpha_small = rgba.split()[3].resize((sw, sh), Image.Resampling.BILINEAR)
+    apx = alpha_small.load()
+
+    visited = bytearray(sw * sh)
+    boxes = []
+    min_pixels = max(12, int(sw * sh * min_area_ratio))
+
+    for y in range(sh):
+        for x in range(sw):
+            idx = y * sw + x
+            if visited[idx] or apx[x, y] < 24:
+                continue
+            visited[idx] = 1
+            q = deque([(x, y)])
+            minx = maxx = x
+            miny = maxy = y
+            count = 0
+            while q:
+                cx, cy = q.popleft()
+                count += 1
+                if cx < minx:
+                    minx = cx
+                if cx > maxx:
+                    maxx = cx
+                if cy < miny:
+                    miny = cy
+                if cy > maxy:
+                    maxy = cy
+                # 8-neighbor connectivity with 1px bridge so thin antennae/ropes stay attached
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        nx, ny = cx + dx, cy + dy
+                        if 0 <= nx < sw and 0 <= ny < sh:
+                            nidx = ny * sw + nx
+                            if not visited[nidx] and apx[nx, ny] >= 24:
+                                visited[nidx] = 1
+                                q.append((nx, ny))
+            if count >= min_pixels:
+                pad = scale * 2
+                boxes.append((
+                    max(0, minx * scale - pad),
+                    max(0, miny * scale - pad),
+                    min(w, (maxx + 1) * scale + pad),
+                    min(h, (maxy + 1) * scale + pad),
+                ))
+
+    # Sort strictly left-to-right for single-row sheets
+    boxes.sort(key=lambda b: b[0])
+    return boxes
+
+
+def fit_centered(sprite: Image.Image, target_w: int, target_h: int, margin_ratio: float = 0.04) -> Image.Image:
+    # Tight trim by alpha
+    bbox = sprite.getbbox()
+    if bbox:
+        sprite = sprite.crop(bbox)
+    sw, sh = sprite.size
+    avail_w = max(1, int(target_w * (1 - margin_ratio * 2)))
+    avail_h = max(1, int(target_h * (1 - margin_ratio * 2)))
+    ratio = min(avail_w / sw, avail_h / sh)
+    nw = max(1, round(sw * ratio))
+    nh = max(1, round(sh * ratio))
+    resized = sprite.resize((nw, nh), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
+    canvas.paste(resized, ((target_w - nw) // 2, (target_h - nh) // 2), resized)
+    return canvas
+
+
+def slice_sheet(sheet_path: str, specs: list[tuple[str, int, int]], out_dir: str) -> list[str]:
+    print(f"Processing sheet: {os.path.basename(sheet_path)} -> {len(specs)} sprites")
+    img = Image.open(sheet_path)
+    rgba = remove_white_bg_floodfill(img)
+    boxes = find_sprite_bboxes(rgba)
+    print(f"  Found {len(boxes)} connected components: {boxes}")
+    if len(boxes) != len(specs):
+        print(f"  WARNING: expected {len(specs)} sprites, found {len(boxes)}!", file=sys.stderr)
+        # Keep top-N largest by area if extra noise specks exist, then re-sort left-to-right
+        if len(boxes) > len(specs):
+            boxes.sort(key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True)
+            boxes = boxes[: len(specs)]
+            boxes.sort(key=lambda b: b[0])
+
+    saved = []
+    for (key, tw, th), box in zip(specs, boxes):
+        crop = rgba.crop(box)
+        fitted = fit_centered(crop, tw, th)
+        out_path = os.path.join(out_dir, f"{key}.png")
+        fitted.save(out_path, optimize=True)
+        print(f"  Saved {key}.png ({tw}x{th})")
+        saved.append(key)
+    return saved
+
+
+def process_terrain(src_path: str, key: str, size: int, out_dir: str) -> str:
+    img = Image.open(src_path).convert("RGB")
+    resized = img.resize((size, size), Image.Resampling.LANCZOS)
+    out_path = os.path.join(out_dir, f"{key}.png")
+    resized.save(out_path, optimize=True)
+    print(f"Saved terrain {key}.png ({size}x{size})")
+    return key
+
+
+def update_manifest(manifest_path: str, new_keys: list[str]) -> None:
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    existing = list(data.get("overrides", []))
+    for k in new_keys:
+        if k not in existing:
+            existing.append(k)
+    data["overrides"] = existing
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    print(f"Updated manifest.json with {len(existing)} overrides.")
+
+
+if __name__ == "__main__":
+    artifact_dir = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/47800d3d-e246-4de9-91c1-f6a1f0fe73e3"
+    out_dir = "public/assets/sprites"
+    os.makedirs(out_dir, exist_ok=True)
+
+    added: list[str] = []
+    added += slice_sheet(
+        os.path.join(artifact_dir, "sheet_player_5bank_1796807591499.jpg"),
+        [
+            ("player_bank_l2", 256, 256),
+            ("player_bank_l1", 256, 256),
+            ("player_level", 256, 256),
+            ("player_bank_r1", 256, 256),
+            ("player_bank_r2", 256, 256),
+        ],
+        out_dir,
+    )
+    added += slice_sheet(
+        os.path.join(artifact_dir, "sheet_enemies_air_1796807580797.jpg"),
+        [
+            ("enemy_fokker", 192, 192),
+            ("enemy_albatros", 224, 224),
+            ("enemy_supply", 256, 240),
+            ("enemy_balloon", 192, 192),
+        ],
+        out_dir,
+    )
+    added.append(
+        process_terrain(
+            os.path.join(artifact_dir, "terrain_wetland_hd_1796807569454.jpg"),
+            "terrain_wetland",
+            512,
+            out_dir,
+        )
+    )
+    update_manifest("public/assets/manifest.json", added)

@@ -5,7 +5,7 @@ import { audioManager } from '../core/AudioManager';
 import { activeRun } from '../core/RunState';
 import type { MiniGameKind } from '../debug/DevMenu';
 import { createBrassButton, createBrassPanel } from '../ui/VintageUi';
-import { TEXTURES } from '../visuals/TextureFactory';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 export interface MiniGameLaunchData {
   kind: MiniGameKind;
@@ -171,7 +171,8 @@ export class MiniGameScene extends Phaser.Scene {
       this.add.rectangle(GAME_WIDTH / 2, y, 8, 28, 0xe6dec8, 0.7);
     }
 
-    this.plane = this.add.image(GAME_WIDTH / 2, 740, TEXTURES.PLAYER_LEVEL).setScale(1.3);
+    const pBase = getTextureBaseScale(this, TEXTURES.PLAYER_LEVEL);
+    this.plane = this.add.image(GAME_WIDTH / 2, 740, TEXTURES.PLAYER_LEVEL).setScale(1.3 * pBase);
 
     // Throttle gauge
     this.add.rectangle(GAME_WIDTH / 2, 860, 340, 26, 0x111111).setStrokeStyle(2, 0xf4e4c1);
@@ -197,7 +198,8 @@ export class MiniGameScene extends Phaser.Scene {
       audioManager.playSkill();
       activeRun.openingShield = true;
       this.statusText.setText('PERFECT 起飞！获得开局偏转护盾！').setColor('#74c69d');
-      this.tweens.add({ targets: this.plane, y: 120, scale: 1.8, duration: 750, ease: 'Cubic.easeIn' });
+      const pBase = getTextureBaseScale(this, TEXTURES.PLAYER_LEVEL);
+      this.tweens.add({ targets: this.plane, y: 120, scale: 1.8 * pBase, duration: 750, ease: 'Cubic.easeIn' });
       this.time.delayedCall(950, () => this.exitToNext());
     } else {
       audioManager.playPlayerHurt();
@@ -207,12 +209,17 @@ export class MiniGameScene extends Phaser.Scene {
 
   private setupRefuel(): void {
     this.statusText.setText('拖拽战机将机头保持在加油机绿色对接圈内 2.2 秒！');
-    this.tankerSprite = this.add.image(GAME_WIDTH / 2, 240, TEXTURES.ENEMY_SUPPLY).setScale(1.6).setTint(0x90e0ef);
+    const tankerBase = getTextureBaseScale(this, TEXTURES.ENEMY_SUPPLY);
+    const pBase = getTextureBaseScale(this, TEXTURES.PLAYER_LEVEL);
+    this.tankerSprite = this.add
+      .image(GAME_WIDTH / 2, 240, TEXTURES.ENEMY_SUPPLY)
+      .setScale(1.6 * tankerBase)
+      .setTint(0x90e0ef);
     this.hoseZone = this.add
       .arc(GAME_WIDTH / 2, 340, 46, 0, 360, false, 0x52b788, 0.22)
       .setStrokeStyle(3, 0x74c69d, 0.9);
 
-    this.plane = this.add.image(GAME_WIDTH / 2, 620, TEXTURES.PLAYER_LEVEL).setScale(1.15);
+    this.plane = this.add.image(GAME_WIDTH / 2, 620, TEXTURES.PLAYER_LEVEL).setScale(1.15 * pBase);
 
     // Refuel progress bar
     this.add.rectangle(GAME_WIDTH / 2, 850, 300, 22, 0x111111).setStrokeStyle(2, 0xf4e4c1);
@@ -233,7 +240,8 @@ export class MiniGameScene extends Phaser.Scene {
     const rLine = this.add.rectangle(0, 0, 6, 220, 0x74c69d, 0.9);
     this.runwayGroup.add([rBg, rLine]);
 
-    this.plane = this.add.image(GAME_WIDTH / 2, 680, TEXTURES.PLAYER_LEVEL).setScale(1.3);
+    const pBase = getTextureBaseScale(this, TEXTURES.PLAYER_LEVEL);
+    this.plane = this.add.image(GAME_WIDTH / 2, 680, TEXTURES.PLAYER_LEVEL).setScale(1.3 * pBase);
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (!p.isDown || this.finished) return;
@@ -288,7 +296,8 @@ export class MiniGameScene extends Phaser.Scene {
     } else if (this.kind === 'landing') {
       this.runwayY += 235 * dtSec;
       this.runwayGroup.y = this.runwayY;
-      this.plane.setScale(Math.max(0.95, 1.3 - (this.runwayY / 750) * 0.35));
+      const pBase = getTextureBaseScale(this, TEXTURES.PLAYER_LEVEL);
+      this.plane.setScale(Math.max(0.95, 1.3 - (this.runwayY / 750) * 0.35) * pBase);
 
       if (this.runwayY >= this.plane.y - 20) {
         this.finished = true;

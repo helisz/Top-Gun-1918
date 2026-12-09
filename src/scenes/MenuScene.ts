@@ -5,7 +5,7 @@ import { audioManager } from '../core/AudioManager';
 import { saveManager } from '../core/SaveManager';
 import { devMenu } from '../debug/DevMenu';
 import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
-import { TEXTURES } from '../visuals/TextureFactory';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 export class MenuScene extends Phaser.Scene {
   private bgTile!: Phaser.GameObjects.TileSprite;
@@ -21,24 +21,27 @@ export class MenuScene extends Phaser.Scene {
   public create(): void {
     setupLogicalCamera(this.cameras.main, true);
 
+    const tileScale = getTextureBaseScale(this, TEXTURES.TERRAIN_TILE);
     this.bgTile = this.add
       .tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, TEXTURES.TERRAIN_TILE)
-      .setTint(0x9a8f7a);
+      .setTileScale(tileScale)
+      .setTint(tileScale < 1 ? 0xd9d2c5 : 0x9a8f7a);
 
     // Drifting low clouds
     this.clouds = [];
+    const cloudBase = getTextureBaseScale(this, TEXTURES.CLOUD);
     for (let i = 0; i < 4; i++) {
       const c = this.add
         .image(Math.random() * GAME_WIDTH, (GAME_HEIGHT / 4) * i, TEXTURES.CLOUD)
-        .setScale(1.6 + Math.random() * 0.7)
+        .setScale((1.6 + Math.random() * 0.7) * cloudBase)
         .setAlpha(0.7);
       this.clouds.push(c);
     }
 
     // Warm twilight veil + diagonal HD-2D God Rays
-    const veil = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x16120e, 0.56);
+    const veil = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x16120e, 0.42);
     const rays = this.add.graphics();
-    rays.fillStyle(0xffd27d, 0.07);
+    rays.fillStyle(0xffd27d, 0.08);
     rays.fillTriangle(-40, 0, 170, 0, 420, GAME_HEIGHT);
     rays.fillTriangle(210, 0, 360, 0, GAME_WIDTH + 80, GAME_HEIGHT);
 
@@ -66,16 +69,19 @@ export class MenuScene extends Phaser.Scene {
     createBrassPill(this, GAME_WIDTH / 2, 274, 340, 28, '1918 HD-2D  •  8 大地貌  •  5 阶段战役', '#ffd166', '12px');
 
     // Hero Sopwith Camel with shadow & spinning propeller
+    const playerBase = getTextureBaseScale(this, TEXTURES.PLAYER_LEVEL);
+    const shadowBase = getTextureBaseScale(this, TEXTURES.SHADOW_PLANE);
+    const propBase = getTextureBaseScale(this, TEXTURES.PROPELLER);
     this.add
       .image(GAME_WIDTH / 2 + 24, 412, TEXTURES.SHADOW_PLANE)
-      .setScale(1.55)
+      .setScale(1.55 * shadowBase)
       .setAlpha(0.4);
     this.heroPlane = this.add
       .image(GAME_WIDTH / 2, 392, TEXTURES.PLAYER_LEVEL)
-      .setScale(1.9);
+      .setScale(1.9 * playerBase);
     this.heroProp = this.add
       .image(GAME_WIDTH / 2, 348, TEXTURES.PROPELLER)
-      .setScale(1.9);
+      .setScale(1.9 * propBase);
 
     // Primary Brass Buttons
     createBrassButton(

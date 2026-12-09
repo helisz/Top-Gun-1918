@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { waitForFontsReady } from '../config/render';
-import { generateProceduralTextures, TEXTURE_LOGICAL_SIZE } from '../visuals/TextureFactory';
+import { generateProceduralTextures } from '../visuals/TextureFactory';
 
 interface AssetManifest {
   filter?: 'linear' | 'nearest';
@@ -68,39 +68,11 @@ export class BootScene extends Phaser.Scene {
   }
 
   /**
-   * Ensures external 4x HD PNGs render at their exact logical size without breaking hitboxes or sockets,
-   * while preserving smooth LINEAR watercolor brushwork.
-   * Terrain tiles (terrain_*) keep their full HD resolution for seamless TileSprite scrolling.
+   * Preserves full 4x HD PNG resolution in WebGL VRAM with LINEAR filtering for ultra-sharp
+   * Retina watercolor rendering. Sprites auto-scale via getTextureBaseScale().
    */
   private normalizeExternalTexture(key: string, filterMode: Phaser.Textures.FilterMode): void {
     const tex = this.textures.get(key);
     tex.setFilter(filterMode);
-
-    if (key.startsWith('terrain_')) {
-      return;
-    }
-
-    const logical = TEXTURE_LOGICAL_SIZE[key];
-    if (!logical) return;
-
-    const src = tex.getSourceImage() as HTMLImageElement | HTMLCanvasElement | null;
-    if (!src) return;
-    const [targetW, targetH] = logical;
-    if (src.width === targetW && src.height === targetH) return;
-
-    // Resample 4x master PNG with high-quality bicubic/browser smoothing onto logical target size
-    // so every Image/EntityVisualRig/Boss socket aligns 1:1 with zero gameplay code changes.
-    const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.imageSmoothingEnabled = filterMode === Phaser.Textures.FilterMode.LINEAR;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(src, 0, 0, targetW, targetH);
-      this.textures.remove(key);
-      const next = this.textures.addCanvas(key, canvas);
-      next?.setFilter(filterMode);
-    }
   }
 }

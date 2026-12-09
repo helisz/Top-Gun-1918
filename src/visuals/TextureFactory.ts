@@ -72,6 +72,22 @@ export const TEXTURE_LOGICAL_SIZE: Record<string, [number, number]> = {
 };
 
 /**
+ * Returns the base display scale factor for a texture so 4x HD PNGs (e.g. 256x256)
+ * render at their exact logical gameplay size (e.g. 64x64 -> scale 0.25) with full Retina clarity.
+ */
+export function getTextureBaseScale(scene: Phaser.Scene, key: string): number {
+  if (key.startsWith('terrain_')) {
+    if (!scene.textures.exists(key)) return 1;
+    const src = scene.textures.get(key).getSourceImage() as { width?: number } | null;
+    return src?.width && src.width > 0 ? 256 / src.width : 1;
+  }
+  const logical = TEXTURE_LOGICAL_SIZE[key];
+  if (!logical || !scene.textures.exists(key)) return 1;
+  const src = scene.textures.get(key).getSourceImage() as { width?: number } | null;
+  return src?.width && src.width > 0 ? logical[0] / src.width : 1;
+}
+
+/**
  * Generates crisp procedural greybox/pixel textures at boot for any key not overridden by external PNGs.
  */
 export function generateProceduralTextures(scene: Phaser.Scene): void {
