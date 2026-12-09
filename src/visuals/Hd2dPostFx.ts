@@ -80,7 +80,7 @@ void main() {
 
 export class Hd2dWorldPostFx extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline {
   public blurStrength = 1.0;
-  public vignetteStrength = 0.34;
+  public vignetteStrength = 0.2;
   public tintR = 1.04;
   public tintG = 0.98;
   public tintB = 0.9;
