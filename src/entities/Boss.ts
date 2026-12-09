@@ -225,7 +225,7 @@ export class Boss {
 
       const allDestroyed = this.parts.every((pt) => pt.destroyed);
       if (allDestroyed) {
-        // Transition to Phase 2: Exposed Hull Core + Vertical Laser attack mode!
+        // Transition to Phase 2: Hide wrecked Phase 1 turrets & expose Hull Core + Vertical Laser!
         this.hullExposed = true;
         this.hullHp = this.hullMaxHp;
         this.laserState = 'IDLE';
@@ -233,6 +233,9 @@ export class Boss {
         this.laserProgress = 0;
         this.laserBeams = [];
         this.hullFireTimer = 1.0;
+        for (const pt of this.parts) {
+          pt.sprite.setVisible(false);
+        }
         return { partDestroyed: true, phase2Started: true, bossDefeated: false, ricochet };
       }
       return { partDestroyed: true, phase2Started: false, bossDefeated: false, ricochet };
@@ -295,8 +298,9 @@ export class Boss {
     }
     this.hull.setPosition(this.x, this.y);
 
-    // Sync wrecked/active part positions & wreck smoke
+    // Sync active/wrecked Phase 1 parts (hidden once Phase 2 begins)
     for (const p of this.parts) {
+      if (this.hullExposed) break;
       const wx = this.x + p.offsetX;
       const wy = this.y + p.offsetY;
       p.sprite.setPosition(wx, wy);
