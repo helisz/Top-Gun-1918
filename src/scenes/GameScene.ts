@@ -528,14 +528,23 @@ export class GameScene extends Phaser.Scene {
                 `${phaseTitle} · Clear all ${this.totalWavesInPhase} waves (${diffLabel})`,
                 `${phaseTitle} · 歼灭全部 ${this.totalWavesInPhase} 波敌军 (${diffLabel})`
               );
-    this.game.events.emit('hud:splash', {
+    const splashPayload = {
       title:
         phaseCfg.kind === 'boss'
-          ? L('BOSS APPROACHING!', '首领来袭！')
+          ? L('BOSS ALERT!', '警报 · 首领来袭！')
           : L(`PHASE ${phaseCfg.phase} START`, `第 ${phaseCfg.phase} 阶段开始`),
       subtitle: startSub,
-      tone: phaseCfg.kind === 'boss' ? 'gameover' : 'start',
-      durationMs: phaseCfg.kind === 'boss' ? 1400 : 1150,
+      tone: (phaseCfg.kind === 'boss' ? 'gameover' : 'start') as 'start' | 'complete' | 'gameover',
+      durationMs: phaseCfg.kind === 'boss' ? 1500 : 1200,
+    };
+    // Slight delay ensures HudScene.create() has registered its 'hud:splash' listener on scene start
+    this.time.delayedCall(120, () => {
+      if (this.sys?.isActive()) {
+        if (phaseCfg.kind === 'boss') {
+          audioManager.playTelegraph();
+        }
+        this.game.events.emit('hud:splash', splashPayload);
+      }
     });
 
     if (phaseCfg.kind === 'merchant') {
@@ -1526,10 +1535,10 @@ export class GameScene extends Phaser.Scene {
     for (const b of this.pools.enemyBullets) b.deactivate();
 
     this.game.events.emit('hud:splash', {
-      title: L('PHASE 5 COMPLETED!', '第 5 阶段完成！'),
-      subtitle: L('Boss destroyed · Sector secured!', '首领已击毁 · 战区全面肃清！'),
+      title: L('BOSS DEFEATED!', '首领击毁！'),
+      subtitle: L('Sector secured · Victory!', '首领已击毁 · 战区全面肃清！'),
       tone: 'complete',
-      durationMs: 1400,
+      durationMs: 1450,
     });
     this.time.delayedCall(1750, () => this.completeStageVictory());
   }

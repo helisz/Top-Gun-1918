@@ -902,51 +902,65 @@ export class HudScene extends Phaser.Scene {
     }
     this.splashChars = [];
 
-    const borderColor =
-      payload.tone === 'complete' ? 0x74c69d : payload.tone === 'gameover' ? 0xe63946 : 0xffb703;
     const titleColor =
       payload.tone === 'complete' ? '#95d5b2' : payload.tone === 'gameover' ? '#ff595e' : '#ffd166';
-    const bgColor = payload.tone === 'gameover' ? 0x240a0a : 0x17130e;
 
+    // No card background or border — pure floating bold typography with heavy drop shadow
     this.splashBg.clear();
-    this.splashBg.fillStyle(bgColor, 0.9);
-    this.splashBg.fillRoundedRect(-252, -52, 504, 106, 12);
-    this.splashBg.lineStyle(3, borderColor, 0.96);
-    this.splashBg.strokeRoundedRect(-252, -52, 504, 106, 12);
-
     this.splashTitle.setVisible(false);
-    this.splashSub.setText(payload.subtitle ?? '').setAlpha(0).setY(34);
+    this.splashSub
+      .setStyle({
+        fontFamily: 'sans-serif',
+        fontSize: '16px',
+        fontStyle: 'bold',
+        color: '#fff8e7',
+        stroke: '#0c0a08',
+        strokeThickness: 5,
+        align: 'center',
+        shadow: {
+          offsetX: 0,
+          offsetY: 3,
+          color: '#000000',
+          blur: 6,
+          fill: true,
+          stroke: true,
+        },
+      })
+      .setText(payload.subtitle ?? '')
+      .setAlpha(0)
+      .setY(40);
 
     this.splashGroup
       .setPosition(GAME_WIDTH / 2, Math.round(GAME_HEIGHT * 0.42))
       .setScale(1)
       .setAlpha(1);
-    this.splashBg.setScale(0.2, 1).setAlpha(0);
-    this.tweens.add({
-      targets: this.splashBg,
-      scaleX: 1,
-      alpha: 1,
-      duration: 180,
-      ease: 'Cubic.easeOut',
-    });
 
-    // Build per-character Jersey 15 kinetic letters
+    // Build per-character bold Jersey 15 kinetic letters with deep drop shadow
     const chars = Array.from(payload.title);
-    const fontSizePx = chars.length > 16 ? 40 : chars.length > 12 ? 46 : 54;
-    const spacing = chars.length > 16 ? 1 : 2;
+    const fontSizePx = chars.length > 16 ? 44 : chars.length > 12 ? 52 : 62;
+    const spacing = chars.length > 16 ? 2 : 3;
     const created: Phaser.GameObjects.Text[] = [];
     let totalW = 0;
 
     for (let i = 0; i < chars.length; i++) {
       const c = chars[i];
-      const t = createCrispText(this, 0, -14, c === ' ' ? ' ' : c, {
+      const t = createCrispText(this, 0, -10, c === ' ' ? ' ' : c, {
         fontFamily: DISPLAY_FONT,
         fontSize: `${fontSizePx}px`,
+        fontStyle: 'bold',
         color: titleColor,
-        stroke: '#141210',
-        strokeThickness: 7,
+        stroke: '#0c0a08',
+        strokeThickness: 8,
+        shadow: {
+          offsetX: 0,
+          offsetY: 6,
+          color: '#000000',
+          blur: 10,
+          fill: true,
+          stroke: true,
+        },
       }).setOrigin(0.5);
-      const charW = c === ' ' ? Math.round(fontSizePx * 0.34) : Math.max(10, t.width);
+      const charW = c === ' ' ? Math.round(fontSizePx * 0.34) : Math.max(12, t.width);
       totalW += charW + (i < chars.length - 1 ? spacing : 0);
       created.push(t);
     }
@@ -956,7 +970,7 @@ export class HudScene extends Phaser.Scene {
     for (let i = 0; i < created.length; i++) {
       const t = created[i];
       const c = chars[i];
-      const charW = c === ' ' ? Math.round(fontSizePx * 0.34) : Math.max(10, t.width);
+      const charW = c === ' ' ? Math.round(fontSizePx * 0.34) : Math.max(12, t.width);
       const targetX = Math.round(cursorX + charW / 2);
       cursorX += charW + spacing;
 
@@ -969,7 +983,7 @@ export class HudScene extends Phaser.Scene {
 
       this.tweens.add({
         targets: t,
-        y: -14,
+        y: -10,
         scale: 1.0,
         rotation: 0,
         alpha: 1,
@@ -982,7 +996,7 @@ export class HudScene extends Phaser.Scene {
     const enterFinishMs = 45 + created.length * enterStagger + 140;
     this.tweens.add({
       targets: this.splashSub,
-      y: 28,
+      y: 34,
       alpha: 1,
       delay: Math.min(340, enterFinishMs * 0.6),
       duration: 200,
@@ -995,7 +1009,7 @@ export class HudScene extends Phaser.Scene {
     this.splashExitTimer = this.time.delayedCall(enterFinishMs + holdMs, () => {
       this.tweens.add({
         targets: this.splashSub,
-        y: 38,
+        y: 44,
         alpha: 0,
         duration: 180,
         ease: 'Cubic.easeIn',
@@ -1013,17 +1027,11 @@ export class HudScene extends Phaser.Scene {
           ease: 'Cubic.easeIn',
         });
       }
-      const bgDelay = Math.max(120, this.splashChars.length * exitStagger + 60);
-      this.tweens.add({
-        targets: this.splashBg,
-        scaleX: 0.2,
-        alpha: 0,
-        delay: bgDelay,
-        duration: 180,
-        ease: 'Cubic.easeIn',
-        onComplete: () => {
+      const hideDelay = Math.max(200, this.splashChars.length * exitStagger + 200);
+      this.time.delayedCall(hideDelay, () => {
+        if (this.splashChars.length > 0 && this.splashChars[this.splashChars.length - 1].alpha <= 0.02) {
           this.splashGroup.setAlpha(0);
-        },
+        }
       });
     });
   }
