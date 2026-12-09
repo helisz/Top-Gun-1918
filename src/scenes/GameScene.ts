@@ -1563,6 +1563,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
+    const bossHpVals = this.boss.active ? this.boss.getHpValues() : null;
     this.game.events.emit('hud:update', {
       hp: this.player.hp,
       maxHp: this.player.maxHp,
@@ -1585,6 +1586,8 @@ export class GameScene extends Phaser.Scene {
           ? L(`${this.boss.name} · CORE`, `${this.boss.name} · 核心本体`)
           : this.boss.name
         : undefined,
+      bossHp: bossHpVals?.cur,
+      bossMaxHp: bossHpVals?.max,
       bossHpRatio: this.boss.active ? this.boss.getHpRatio() : undefined,
       bossPartsAlive,
       bossPartsTotal,

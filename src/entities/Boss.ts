@@ -212,6 +212,19 @@ export class Boss {
     return max > 0 ? cur / max : 0;
   }
 
+  public getHpValues(): { cur: number; max: number } {
+    if (this.hullExposed) {
+      return { cur: Math.max(0, this.hullHp), max: Math.max(1, this.hullMaxHp) };
+    }
+    let cur = 0;
+    let max = 0;
+    for (const p of this.parts) {
+      cur += Math.max(0, p.hp);
+      max += p.maxHp;
+    }
+    return { cur, max: Math.max(1, max) };
+  }
+
   public getPartWorldPos(p: BossPart): { x: number; y: number } {
     return { x: this.x + p.offsetX, y: this.y + p.offsetY };
   }

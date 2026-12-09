@@ -24,6 +24,8 @@ export interface HudSnapshot {
   phase: number; // 1..5
   phaseStatusText?: string; // e.g. "P1 · 波次 4/10" or "P1 · 剩余 3 敌"
   bossName?: string;
+  bossHp?: number;
+  bossMaxHp?: number;
   bossHpRatio?: number; // 0..1 when boss active
   bossPartsAlive?: number;
   bossPartsTotal?: number;
@@ -68,6 +70,7 @@ interface MerchantRowUI {
 }
 
 export class HudScene extends Phaser.Scene {
+  private playerHpGroup!: Phaser.GameObjects.Container;
   private hpFill!: Phaser.GameObjects.Rectangle;
   private hpText!: Phaser.GameObjects.Text;
   private starText!: Phaser.GameObjects.Text;
@@ -87,6 +90,7 @@ export class HudScene extends Phaser.Scene {
   private bossBarGroup!: Phaser.GameObjects.Container;
   private bossBarFill!: Phaser.GameObjects.Rectangle;
   private bossBarName!: Phaser.GameObjects.Text;
+  private bossHpText!: Phaser.GameObjects.Text;
   private bossPartsText!: Phaser.GameObjects.Text;
 
   private buffBars: BuffBarUI[] = [];
@@ -134,7 +138,9 @@ export class HudScene extends Phaser.Scene {
     const safe = getSafeAreaInsets(this.game.canvas);
     const topY = safe.top + 14;
     const bottomY = GAME_HEIGHT - safe.bottom - 68;
-    this.buffStartY = topY + 66;
+    const playerHpY = bottomY + 20;
+    const bossBarY = bottomY - 46;
+    this.buffStartY = topY + 42;
 
     this.lowHpBorder = this.add
       .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 8, GAME_HEIGHT - 8)
@@ -145,36 +151,14 @@ export class HudScene extends Phaser.Scene {
       .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0b132b, 0.24)
       .setVisible(false);
 
-    // Top-left: Vintage cockpit brass HP gauge + tick marks + star pill
-    createBrassPanel(this, 102, topY + 12, 178, 24, {
-      fill: 0x16130f,
-      border: 0xc9a35e,
-      rivets: false,
-      shadow: true,
-    });
-
-    this.hpFill = this.add.rectangle(17, topY + 5, 170, 14, 0x52b788, 1).setOrigin(0, 0);
-    const ticks = this.add.graphics();
-    ticks.lineStyle(1, 0x141210, 0.45);
-    for (let tx = 50; tx < 180; tx += 34) {
-      ticks.lineBetween(tx, topY + 5, tx, topY + 19);
-    }
-
-    this.hpText = createCrispText(this, 22, topY + 2, 'HP 100', {
-      fontFamily: DISPLAY_FONT,
-      fontSize: '16px',
-      color: '#ffffff',
-      stroke: '#141210',
-      strokeThickness: 3,
-    });
-
-    const starPill = createBrassPill(this, 62, topY + 42, 98, 24, '★ 0', '#ffd166', '14px');
+    // Top-left: Star pill + stacked Live Buff Countdown Bars
+    const starPill = createBrassPill(this, 62, topY + 14, 102, 26, '★ 0', '#ffd166', '15px');
     this.starText = starPill.label;
 
     // Live Buff Countdown Bars (stacked dynamically below Star pill)
     this.buildBuffBars();
 
-    // Top-center: Riveted 5-Phase / Wave Progress Pill OR Boss HP Gauge + Multi-Part Pips
+    // Top-center: Riveted 5-Phase / Wave Progress Pill
     const phasePill = createBrassPill(
       this,
       GAME_WIDTH / 2,
@@ -187,23 +171,53 @@ export class HudScene extends Phaser.Scene {
     );
     this.phaseBadgeText = phasePill.label;
 
-    this.bossBarGroup = this.add.container(0, 0).setVisible(false);
-    const bPanel = createBrassPanel(this, GAME_WIDTH / 2, topY + 28, 236, 20, {
+    // Bottom-center (aligned slightly below the two skill medallions): Player HP Bar (216px wide)
+    this.playerHpGroup = this.add.container(GAME_WIDTH / 2, playerHpY);
+    const pPanel = createBrassPanel(this, 0, 0, 216, 24, {
+      fill: 0x16130f,
+      border: 0xc9a35e,
+      rivets: false,
+      shadow: true,
+    });
+    this.hpFill = this.add.rectangle(-102, 0, 204, 14, 0x52b788, 1).setOrigin(0, 0.5);
+    const ticks = this.add.graphics();
+    ticks.lineStyle(1, 0x141210, 0.45);
+    for (let tx = -68; tx <= 68; tx += 34) {
+      ticks.lineBetween(tx, -7, tx, 7);
+    }
+    this.hpText = createCrispText(this, 0, 0, 'HP 100/100', {
+      fontFamily: DISPLAY_FONT,
+      fontSize: '15px',
+      color: '#ffffff',
+      stroke: '#141210',
+      strokeThickness: 3,
+    }).setOrigin(0.5);
+    this.playerHpGroup.add([pPanel, this.hpFill, ticks, this.hpText]);
+
+    // Above Player HP Bar: Longer Boss HP Gauge (296px wide) with centered Name, centered HP & Turret Pips
+    this.bossBarGroup = this.add.container(GAME_WIDTH / 2, bossBarY).setVisible(false);
+    const bPanel = createBrassPanel(this, 0, 0, 296, 24, {
       fill: 0x1f1010,
       border: 0xff595e,
       rivets: false,
+      shadow: true,
     });
-    this.bossBarFill = this.add
-      .rectangle(GAME_WIDTH / 2 - 112, topY + 28, 224, 10, 0xe63946)
-      .setOrigin(0, 0.5);
-    this.bossBarName = createCrispText(this, GAME_WIDTH / 2, topY + 8, L('BOSS', '首领'), {
+    this.bossBarFill = this.add.rectangle(-142, 0, 284, 14, 0xe63946).setOrigin(0, 0.5);
+    this.bossBarName = createCrispText(this, 0, -23, L('BOSS', '首领'), {
       fontFamily: DISPLAY_FONT,
-      fontSize: '18px',
+      fontSize: '20px',
       color: '#ffd166',
       stroke: '#141210',
       strokeThickness: 4,
     }).setOrigin(0.5);
-    this.bossPartsText = createCrispText(this, GAME_WIDTH / 2, topY + 45, '', {
+    this.bossHpText = createCrispText(this, 0, 0, '', {
+      fontFamily: DISPLAY_FONT,
+      fontSize: '15px',
+      color: '#ffffff',
+      stroke: '#141210',
+      strokeThickness: 3,
+    }).setOrigin(0.5);
+    this.bossPartsText = createCrispText(this, 0, 22, '', {
       fontFamily: 'monospace',
       fontSize: '11px',
       fontStyle: 'bold',
@@ -211,7 +225,7 @@ export class HudScene extends Phaser.Scene {
       stroke: '#141210',
       strokeThickness: 3,
     }).setOrigin(0.5);
-    this.bossBarGroup.add([bPanel, this.bossBarFill, this.bossBarName, this.bossPartsText]);
+    this.bossBarGroup.add([bPanel, this.bossBarFill, this.bossBarName, this.bossHpText, this.bossPartsText]);
 
     // Top-right: Riveted Brass Pause Button (44x44) + Combo
     createBrassButton(
@@ -281,11 +295,11 @@ export class HudScene extends Phaser.Scene {
     // Always-visible Brass Tactical Skill Medallions (Shield left, Bomb right)
     this.buildSkillMedallions(bottomY);
 
-    // Slow-Mo center indicator pill
+    // Slow-Mo center indicator pill (positioned above Boss HP bar so it never overlaps HP bars)
     const slowPill = createBrassPill(
       this,
       GAME_WIDTH / 2,
-      bottomY,
+      bottomY - 96,
       206,
       30,
       L('0.25x BULLET TIME · TAP SKILL', '0.25x 子弹时间 · 点击释放技能'),
@@ -533,7 +547,9 @@ export class HudScene extends Phaser.Scene {
     this.slowMoOverlay.setPosition(GAME_WIDTH / 2, GAME_HEIGHT / 2).setSize(GAME_WIDTH, GAME_HEIGHT);
     this.shieldMedallion.setPosition(64, bottomY);
     this.bombMedallion.setPosition(GAME_WIDTH - 64, bottomY);
-    this.slowMoHintPill.setPosition(GAME_WIDTH / 2, bottomY);
+    this.playerHpGroup.setPosition(GAME_WIDTH / 2, bottomY + 20);
+    this.bossBarGroup.setPosition(GAME_WIDTH / 2, bottomY - 46);
+    this.slowMoHintPill.setPosition(GAME_WIDTH / 2, bottomY - 96);
   }
 
   private isAnyOverlayVisible(): boolean {
@@ -801,7 +817,7 @@ export class HudScene extends Phaser.Scene {
 
   private onHudUpdate(data: HudSnapshot): void {
     const ratio = Phaser.Math.Clamp(data.hp / Math.max(1, data.maxHp), 0, 1);
-    this.hpFill.setDisplaySize(170 * ratio, 14);
+    this.hpFill.setDisplaySize(204 * ratio, 14);
     this.hpFill.setFillStyle(ratio > 0.5 ? 0x52b788 : ratio > 0.3 ? 0xe9c46a : 0xe63946);
     this.hpText.setText(`HP ${Math.ceil(data.hp)}/${data.maxHp}`);
     this.starText.setText(`★ ${data.stars}`);
@@ -836,14 +852,21 @@ export class HudScene extends Phaser.Scene {
       }
     }
 
-    // Update Phase Pill OR Boss HP + Multi-Part Pips / Phase 2 Exposed Core
+    // Top-center Phase Pill always visible; bottom Boss HP bar sits above Player HP bar
+    this.phaseBadgeText.parentContainer?.setVisible(true);
+    this.phaseBadgeText.setText(data.phaseStatusText ?? L(`PHASE ${data.phase} / 5`, `第 ${data.phase} / 5 阶段`));
+
     if (data.bossName && typeof data.bossHpRatio === 'number' && data.bossHpRatio > 0) {
-      this.phaseBadgeText.parentContainer?.setVisible(false);
       this.bossBarGroup.setVisible(true);
       this.bossBarName.setText(data.bossName);
       this.bossBarFill
         .setFillStyle(data.bossPhase2 ? 0xff9f1c : 0xe63946)
-        .setDisplaySize(224 * Phaser.Math.Clamp(data.bossHpRatio, 0, 1), 10);
+        .setDisplaySize(284 * Phaser.Math.Clamp(data.bossHpRatio, 0, 1), 14);
+      if (typeof data.bossHp === 'number' && typeof data.bossMaxHp === 'number') {
+        this.bossHpText.setText(`${Math.ceil(data.bossHp)} / ${data.bossMaxHp}`);
+      } else {
+        this.bossHpText.setText(`${Math.round(data.bossHpRatio * 100)}%`);
+      }
       const total = data.bossPartsTotal ?? 0;
       const alive = data.bossPartsAlive ?? 0;
       if (data.bossPhase2) {
@@ -860,8 +883,6 @@ export class HudScene extends Phaser.Scene {
       }
     } else {
       this.bossBarGroup.setVisible(false);
-      this.phaseBadgeText.parentContainer?.setVisible(true);
-      this.phaseBadgeText.setText(data.phaseStatusText ?? L(`PHASE ${data.phase} / 5`, `第 ${data.phase} / 5 阶段`));
     }
 
     this.lowHpActive = data.hp > 0 && ratio <= 0.3;
