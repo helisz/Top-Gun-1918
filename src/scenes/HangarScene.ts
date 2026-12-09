@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
-import { createCrispText, setupLogicalCamera } from '../config/render';
+import { createCrispText, DISPLAY_FONT, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { saveManager } from '../core/SaveManager';
 import { ACE_CARD_DEFS, MAX_EQUIPPED_CARDS } from '../data/aceCards';
@@ -31,9 +31,8 @@ export class HangarScene extends Phaser.Scene {
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x161412);
 
     createCrispText(this, GAME_WIDTH / 2, 46, '协约国机库 · HANGAR', {
-      fontFamily: 'Georgia, serif',
-      fontSize: '26px',
-      fontStyle: 'bold',
+      fontFamily: DISPLAY_FONT,
+      fontSize: '30px',
       color: '#f4e4c1',
       stroke: '#141210',
       strokeThickness: 4,

@@ -56,13 +56,18 @@ export function createCrispText(
   return txt;
 }
 
-/** Ensures any web/custom fonts finish loading before UI scenes render text. */
+/** Expressive vintage display typeface (Google Fonts Jersey 15) with crisp CJK fallback. */
+export const DISPLAY_FONT = '"Jersey 15", "Noto Sans SC", sans-serif';
+
+/** Ensures Jersey 15 and any custom fonts finish loading before UI scenes render text. */
 export async function waitForFontsReady(): Promise<void> {
-  if (typeof document !== 'undefined' && 'fonts' in document && document.fonts?.ready) {
+  if (typeof document !== 'undefined' && 'fonts' in document && document.fonts) {
     try {
-      await document.fonts.ready;
+      const loadJersey = document.fonts.load('400 48px "Jersey 15"');
+      const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, 1800));
+      await Promise.race([Promise.all([loadJersey, document.fonts.ready]).then(() => undefined), timeout]);
     } catch {
-      // Proceed even if font loading fails
+      // Proceed even if offline or font loading fails
     }
   }
 }

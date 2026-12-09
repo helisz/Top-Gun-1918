@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
-import { createCrispText, setupLogicalCamera } from '../config/render';
+import { createCrispText, DISPLAY_FONT, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { startNewRun } from '../core/RunState';
 import { DifficultyId, saveManager } from '../core/SaveManager';
@@ -38,10 +38,9 @@ export class StageSelectScene extends Phaser.Scene {
     bgGfx.fillTriangle(0, 0, 260, 0, GAME_WIDTH, GAME_HEIGHT);
 
     // Top bar
-    createCrispText(this, GAME_WIDTH / 2, 46, '战区简报 · 8 大地貌', {
-      fontFamily: 'Georgia, serif',
-      fontSize: '26px',
-      fontStyle: 'bold',
+    createCrispText(this, GAME_WIDTH / 2, 46, '战区简报 · STAGES', {
+      fontFamily: DISPLAY_FONT,
+      fontSize: '30px',
       color: '#f4e4c1',
       stroke: '#141210',
       strokeThickness: 4,

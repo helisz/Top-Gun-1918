@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, tuning } from '../config/constants';
-import { createCrispText, setupLogicalCamera } from '../config/render';
+import { createCrispText, DISPLAY_FONT, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { activeRun } from '../core/RunState';
 import { getStageDef } from '../data/stages';
@@ -56,9 +56,8 @@ export class PhaseMapScene extends Phaser.Scene {
     }
 
     createCrispText(this, GAME_WIDTH / 2, 104, `STAGE ${stage.id} · ${stage.name}`, {
-      fontFamily: 'Georgia, serif',
-      fontSize: '26px',
-      fontStyle: 'bold',
+      fontFamily: DISPLAY_FONT,
+      fontSize: '30px',
       color: '#f4e4c1',
       stroke: '#1e160d',
       strokeThickness: 4,

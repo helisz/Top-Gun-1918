@@ -485,10 +485,10 @@ export class GameScene extends Phaser.Scene {
             ? `${phaseCfg.title} · 休整补给`
             : `${phaseCfg.title} · 歼灭全部 ${this.totalWavesInPhase} 波敌军 (${diff.label})`;
     this.game.events.emit('hud:splash', {
-      title: `PHASE ${phaseCfg.phase} START`,
+      title: phaseCfg.kind === 'boss' ? 'BOSS APPROACHING!' : `PHASE ${phaseCfg.phase} START`,
       subtitle: startSub,
-      tone: 'start',
-      durationMs: 1150,
+      tone: phaseCfg.kind === 'boss' ? 'gameover' : 'start',
+      durationMs: phaseCfg.kind === 'boss' ? 1400 : 1150,
     });
 
     if (phaseCfg.kind === 'merchant') {

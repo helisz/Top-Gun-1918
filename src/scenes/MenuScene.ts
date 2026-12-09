@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, tuning } from '../config/constants';
-import { createCrispText, setupLogicalCamera } from '../config/render';
+import { createCrispText, DISPLAY_FONT, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { saveManager } from '../core/SaveManager';
 import { devMenu } from '../debug/DevMenu';
@@ -54,14 +54,14 @@ export class MenuScene extends Phaser.Scene {
       alpha: 0.9,
     });
 
-    const title = createCrispText(this, GAME_WIDTH / 2, 182, 'TOP-GUN\n1918', {
-      fontFamily: 'Georgia, serif',
-      fontSize: '58px',
-      fontStyle: 'bold',
+    const title = createCrispText(this, GAME_WIDTH / 2, 184, 'TOP-GUN\n1918', {
+      fontFamily: DISPLAY_FONT,
+      fontSize: '76px',
       color: '#f7e7c6',
       align: 'center',
       stroke: '#241a10',
       strokeThickness: 8,
+      lineSpacing: -10,
     })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });

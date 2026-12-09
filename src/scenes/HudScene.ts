@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, getSafeAreaInsets, tuning } from '../config/constants';
-import { createCrispText, setupLogicalCamera } from '../config/render';
+import { createCrispText, DISPLAY_FONT, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { triggerHaptic } from '../ui/SceneTransition';
 import { BrassButtonHandle, createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
@@ -79,6 +79,8 @@ export class HudScene extends Phaser.Scene {
   private splashBg!: Phaser.GameObjects.Graphics;
   private splashTitle!: Phaser.GameObjects.Text;
   private splashSub!: Phaser.GameObjects.Text;
+  private splashChars: Phaser.GameObjects.Text[] = [];
+  private splashExitTimer: Phaser.Time.TimerEvent | null = null;
 
   private phaseBadgeText!: Phaser.GameObjects.Text;
   private bossBarGroup!: Phaser.GameObjects.Container;
@@ -157,13 +159,12 @@ export class HudScene extends Phaser.Scene {
       ticks.lineBetween(tx, topY + 5, tx, topY + 19);
     }
 
-    this.hpText = createCrispText(this, 22, topY + 5, 'HP 100', {
-      fontFamily: 'monospace',
-      fontSize: '12px',
-      fontStyle: 'bold',
+    this.hpText = createCrispText(this, 22, topY + 2, 'HP 100', {
+      fontFamily: DISPLAY_FONT,
+      fontSize: '16px',
       color: '#ffffff',
       stroke: '#141210',
-      strokeThickness: 2,
+      strokeThickness: 3,
     });
 
     const starPill = createBrassPill(this, 62, topY + 42, 98, 24, '★ 0', '#ffd166', '14px');
@@ -185,13 +186,12 @@ export class HudScene extends Phaser.Scene {
     this.bossBarFill = this.add
       .rectangle(GAME_WIDTH / 2 - 112, topY + 28, 224, 10, 0xe63946)
       .setOrigin(0, 0.5);
-    this.bossBarName = createCrispText(this, GAME_WIDTH / 2, topY + 9, 'BOSS', {
-      fontFamily: 'monospace',
-      fontSize: '12px',
-      fontStyle: 'bold',
+    this.bossBarName = createCrispText(this, GAME_WIDTH / 2, topY + 8, 'BOSS', {
+      fontFamily: DISPLAY_FONT,
+      fontSize: '18px',
       color: '#ffd166',
       stroke: '#141210',
-      strokeThickness: 3,
+      strokeThickness: 4,
     }).setOrigin(0.5);
     this.bossPartsText = createCrispText(this, GAME_WIDTH / 2, topY + 45, '', {
       fontFamily: 'monospace',
@@ -219,10 +219,9 @@ export class HudScene extends Phaser.Scene {
       '15px'
     );
 
-    this.comboText = createCrispText(this, GAME_WIDTH - 66, topY + 8, '', {
-      fontFamily: 'monospace',
-      fontSize: '14px',
-      fontStyle: 'bold',
+    this.comboText = createCrispText(this, GAME_WIDTH - 66, topY + 5, '', {
+      fontFamily: DISPLAY_FONT,
+      fontSize: '20px',
       color: '#ffd166',
       stroke: '#1a1714',
       strokeThickness: 4,
@@ -315,37 +314,35 @@ export class HudScene extends Phaser.Scene {
 
   private buildBuffBars(): void {
     const specs: Array<{ key: 'overdrive' | 'shield' | 'wingman'; label: string; color: number; textHex: string }> = [
-      { key: 'overdrive', label: '⚡过载', color: 0xffb703, textHex: '#ffd166' },
-      { key: 'shield', label: '🛡护盾', color: 0x4cc9f0, textHex: '#90e0ef' },
-      { key: 'wingman', label: '✈僚机', color: 0x52b788, textHex: '#95d5b2' },
+      { key: 'overdrive', label: '⚡OVERDRIVE', color: 0xffb703, textHex: '#ffd166' },
+      { key: 'shield', label: '🛡SHIELD', color: 0x4cc9f0, textHex: '#90e0ef' },
+      { key: 'wingman', label: '✈WINGMAN', color: 0x52b788, textHex: '#95d5b2' },
     ];
     this.buffBars = [];
     for (const sp of specs) {
       const c = this.add.container(14, this.buffStartY).setVisible(false);
       const bg = this.add.graphics();
       bg.fillStyle(0x14120e, 0.84);
-      bg.fillRoundedRect(0, 0, 148, 20, 6);
+      bg.fillRoundedRect(0, 0, 158, 20, 6);
       bg.lineStyle(1, sp.color, 0.8);
-      bg.strokeRoundedRect(0, 0, 148, 20, 6);
+      bg.strokeRoundedRect(0, 0, 158, 20, 6);
 
       const lbl = createCrispText(this, 6, 10, sp.label, {
-        fontFamily: 'sans-serif',
-        fontSize: '11px',
-        fontStyle: 'bold',
+        fontFamily: DISPLAY_FONT,
+        fontSize: '14px',
         color: sp.textHex,
       }).setOrigin(0, 0.5);
 
-      const barTrack = this.add.rectangle(52, 10, 60, 7, 0x26221c).setOrigin(0, 0.5);
-      const fill = this.add.rectangle(52, 10, 60, 7, sp.color).setOrigin(0, 0.5);
-      const timeText = createCrispText(this, 142, 10, '0.0s', {
-        fontFamily: 'monospace',
-        fontSize: '10px',
-        fontStyle: 'bold',
+      const barTrack = this.add.rectangle(80, 10, 44, 7, 0x26221c).setOrigin(0, 0.5);
+      const fill = this.add.rectangle(80, 10, 44, 7, sp.color).setOrigin(0, 0.5);
+      const timeText = createCrispText(this, 152, 10, '0.0s', {
+        fontFamily: DISPLAY_FONT,
+        fontSize: '13px',
         color: '#f4e4c1',
       }).setOrigin(1, 0.5);
 
       c.add([bg, lbl, barTrack, fill, timeText]);
-      this.buffBars.push({ key: sp.key, container: c, fill, timeText, maxWidth: 60 });
+      this.buffBars.push({ key: sp.key, container: c, fill, timeText, maxWidth: 44 });
     }
   }
 
@@ -373,20 +370,18 @@ export class HudScene extends Phaser.Scene {
       .setStrokeStyle(3, 0x90e0ef, 0.95)
       .setVisible(false);
 
-    const sTag = createCrispText(this, 0, 22, '护盾', {
-      fontFamily: 'sans-serif',
-      fontSize: '10px',
-      fontStyle: 'bold',
+    const sTag = createCrispText(this, 0, 22, 'SHIELD', {
+      fontFamily: DISPLAY_FONT,
+      fontSize: '14px',
       color: '#e0fbfc',
       stroke: '#0d1b2a',
-      strokeThickness: 2,
+      strokeThickness: 3,
     }).setOrigin(0.5);
 
     const sBadgeBg = this.add.circle(26, -24, 13, 0x1a1510, 0.96).setStrokeStyle(1.5, 0xffd166);
     this.shieldCountText = createCrispText(this, 26, -24, 'x2', {
-      fontFamily: 'monospace',
-      fontSize: '11px',
-      fontStyle: 'bold',
+      fontFamily: DISPLAY_FONT,
+      fontSize: '15px',
       color: '#ffd166',
     }).setOrigin(0.5);
 
@@ -424,20 +419,18 @@ export class HudScene extends Phaser.Scene {
     bGfx.fillTriangle(-5, -14, 5, -14, 0, -20);
     bGfx.fillRect(-8, 10, 16, 4);
 
-    const bTag = createCrispText(this, 0, 22, '航弹', {
-      fontFamily: 'sans-serif',
-      fontSize: '10px',
-      fontStyle: 'bold',
+    const bTag = createCrispText(this, 0, 22, 'BOMB', {
+      fontFamily: DISPLAY_FONT,
+      fontSize: '14px',
       color: '#fff3b0',
       stroke: '#2b0d09',
-      strokeThickness: 2,
+      strokeThickness: 3,
     }).setOrigin(0.5);
 
     const bBadgeBg = this.add.circle(-26, -24, 13, 0x1a1510, 0.96).setStrokeStyle(1.5, 0xffd166);
     this.bombCountText = createCrispText(this, -26, -24, 'x2', {
-      fontFamily: 'monospace',
-      fontSize: '11px',
-      fontStyle: 'bold',
+      fontFamily: DISPLAY_FONT,
+      fontSize: '15px',
       color: '#ffd166',
     }).setOrigin(0.5);
 
@@ -547,7 +540,7 @@ export class HudScene extends Phaser.Scene {
     const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0d0b09, 0.74);
     const panel = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 348, 356, { fill: 0x201c18, border: 0xd4a359 });
     const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 122, 'PAUSED', {
-      fontFamily: 'Georgia, serif',
+      fontFamily: DISPLAY_FONT,
       fontSize: '36px',
       fontStyle: 'bold',
       color: '#f4e4c1',
@@ -610,7 +603,7 @@ export class HudScene extends Phaser.Scene {
       border: 0xd96b52,
     });
     const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 144, '战机坠毁 · PHASE FAILED', {
-      fontFamily: 'Georgia, serif',
+      fontFamily: DISPLAY_FONT,
       fontSize: '26px',
       fontStyle: 'bold',
       color: '#ff7b7b',
@@ -676,7 +669,7 @@ export class HudScene extends Phaser.Scene {
     });
 
     const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 236, 'Phase 4 · 战地黑市商人 🛒', {
-      fontFamily: 'Georgia, serif',
+      fontFamily: DISPLAY_FONT,
       fontSize: '24px',
       fontStyle: 'bold',
       color: '#ffd166',
@@ -740,7 +733,7 @@ export class HudScene extends Phaser.Scene {
       border: 0x74c69d,
     });
     const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 205, 'STAGE CLEARED!', {
-      fontFamily: 'Georgia, serif',
+      fontFamily: DISPLAY_FONT,
       fontSize: '34px',
       fontStyle: 'bold',
       color: '#ffd166',
@@ -870,7 +863,16 @@ export class HudScene extends Phaser.Scene {
   }
 
   private onSplash(payload: SplashEventPayload): void {
-    this.tweens.killTweensOf(this.splashGroup);
+    this.tweens.killTweensOf([this.splashGroup, this.splashBg, this.splashSub, ...this.splashChars]);
+    if (this.splashExitTimer) {
+      this.splashExitTimer.remove(false);
+      this.splashExitTimer = null;
+    }
+    for (const ch of this.splashChars) {
+      ch.destroy();
+    }
+    this.splashChars = [];
+
     const borderColor =
       payload.tone === 'complete' ? 0x74c69d : payload.tone === 'gameover' ? 0xe63946 : 0xffb703;
     const titleColor =
@@ -878,36 +880,122 @@ export class HudScene extends Phaser.Scene {
     const bgColor = payload.tone === 'gameover' ? 0x240a0a : 0x17130e;
 
     this.splashBg.clear();
-    this.splashBg.fillStyle(bgColor, 0.88);
-    this.splashBg.fillRoundedRect(-248, -48, 496, 98, 12);
+    this.splashBg.fillStyle(bgColor, 0.9);
+    this.splashBg.fillRoundedRect(-252, -52, 504, 106, 12);
     this.splashBg.lineStyle(3, borderColor, 0.96);
-    this.splashBg.strokeRoundedRect(-248, -48, 496, 98, 12);
+    this.splashBg.strokeRoundedRect(-252, -52, 504, 106, 12);
 
-    this.splashTitle.setText(payload.title).setColor(titleColor);
-    this.splashSub.setText(payload.subtitle ?? '');
+    this.splashTitle.setVisible(false);
+    this.splashSub.setText(payload.subtitle ?? '').setAlpha(0).setY(34);
 
-    const holdMs = payload.durationMs ?? 1200;
     this.splashGroup
       .setPosition(GAME_WIDTH / 2, Math.round(GAME_HEIGHT * 0.42))
-      .setScale(0.84)
-      .setAlpha(0);
-
+      .setScale(1)
+      .setAlpha(1);
+    this.splashBg.setScale(0.2, 1).setAlpha(0);
     this.tweens.add({
-      targets: this.splashGroup,
-      scale: 1.0,
+      targets: this.splashBg,
+      scaleX: 1,
       alpha: 1,
-      duration: 220,
-      ease: 'Back.easeOut',
-      onComplete: () => {
+      duration: 180,
+      ease: 'Cubic.easeOut',
+    });
+
+    // Build per-character Jersey 15 kinetic letters
+    const chars = Array.from(payload.title);
+    const fontSizePx = chars.length > 16 ? 40 : chars.length > 12 ? 46 : 54;
+    const spacing = chars.length > 16 ? 1 : 2;
+    const created: Phaser.GameObjects.Text[] = [];
+    let totalW = 0;
+
+    for (let i = 0; i < chars.length; i++) {
+      const c = chars[i];
+      const t = createCrispText(this, 0, -14, c === ' ' ? ' ' : c, {
+        fontFamily: DISPLAY_FONT,
+        fontSize: `${fontSizePx}px`,
+        color: titleColor,
+        stroke: '#141210',
+        strokeThickness: 7,
+      }).setOrigin(0.5);
+      const charW = c === ' ' ? Math.round(fontSizePx * 0.34) : Math.max(10, t.width);
+      totalW += charW + (i < chars.length - 1 ? spacing : 0);
+      created.push(t);
+    }
+
+    let cursorX = -totalW / 2;
+    const enterStagger = 34;
+    for (let i = 0; i < created.length; i++) {
+      const t = created[i];
+      const c = chars[i];
+      const charW = c === ' ' ? Math.round(fontSizePx * 0.34) : Math.max(10, t.width);
+      const targetX = Math.round(cursorX + charW / 2);
+      cursorX += charW + spacing;
+
+      t.setPosition(targetX, -58)
+        .setScale(1.85)
+        .setRotation(i % 2 === 0 ? -0.14 : 0.14)
+        .setAlpha(0);
+      this.splashGroup.add(t);
+      this.splashChars.push(t);
+
+      this.tweens.add({
+        targets: t,
+        y: -14,
+        scale: 1.0,
+        rotation: 0,
+        alpha: 1,
+        delay: 45 + i * enterStagger,
+        duration: 230,
+        ease: 'Back.easeOut',
+      });
+    }
+
+    const enterFinishMs = 45 + created.length * enterStagger + 140;
+    this.tweens.add({
+      targets: this.splashSub,
+      y: 28,
+      alpha: 1,
+      delay: Math.min(340, enterFinishMs * 0.6),
+      duration: 200,
+      ease: 'Quad.easeOut',
+    });
+
+    // Staggered per-character exit animation
+    const holdMs = payload.durationMs ?? 1200;
+    const exitStagger = 26;
+    this.splashExitTimer = this.time.delayedCall(enterFinishMs + holdMs, () => {
+      this.tweens.add({
+        targets: this.splashSub,
+        y: 38,
+        alpha: 0,
+        duration: 180,
+        ease: 'Cubic.easeIn',
+      });
+      for (let i = 0; i < this.splashChars.length; i++) {
+        const t = this.splashChars[i];
         this.tweens.add({
-          targets: this.splashGroup,
+          targets: t,
+          y: -58,
+          scale: 0.55,
+          rotation: i % 2 === 0 ? 0.14 : -0.14,
           alpha: 0,
-          y: Math.round(GAME_HEIGHT * 0.39),
-          delay: holdMs,
-          duration: 340,
+          delay: i * exitStagger,
+          duration: 190,
           ease: 'Cubic.easeIn',
         });
-      },
+      }
+      const bgDelay = Math.max(120, this.splashChars.length * exitStagger + 60);
+      this.tweens.add({
+        targets: this.splashBg,
+        scaleX: 0.2,
+        alpha: 0,
+        delay: bgDelay,
+        duration: 180,
+        ease: 'Cubic.easeIn',
+        onComplete: () => {
+          this.splashGroup.setAlpha(0);
+        },
+      });
     });
   }
 
