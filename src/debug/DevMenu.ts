@@ -1,5 +1,4 @@
 import { tuning } from '../config/constants';
-import { audioManager } from '../core/AudioManager';
 import type { PoolStats } from '../core/PoolManager';
 import { saveManager } from '../core/SaveManager';
 import type { EnemyArchetype } from '../entities/Enemy';
@@ -28,9 +27,6 @@ interface PersistedDevState {
   showHitboxes: boolean;
   showRigDebug: boolean;
   showPerfHud: boolean;
-  hd2dEnabled: boolean;
-  light2dEnabled: boolean;
-  bgmEnabled: boolean;
 }
 
 /**
@@ -73,9 +69,6 @@ class DevMenuImpl {
       if (typeof parsed.showHitboxes === 'boolean') tuning.showHitboxes = parsed.showHitboxes;
       if (typeof parsed.showRigDebug === 'boolean') tuning.showRigDebug = parsed.showRigDebug;
       if (typeof parsed.showPerfHud === 'boolean') tuning.showPerfHud = parsed.showPerfHud;
-      if (typeof parsed.hd2dEnabled === 'boolean') tuning.hd2dEnabled = parsed.hd2dEnabled;
-      if (typeof parsed.light2dEnabled === 'boolean') tuning.light2dEnabled = parsed.light2dEnabled;
-      if (typeof parsed.bgmEnabled === 'boolean') tuning.bgmEnabled = parsed.bgmEnabled;
     } catch {
       // Ignore storage errors
     }
@@ -93,9 +86,6 @@ class DevMenuImpl {
         showHitboxes: tuning.showHitboxes,
         showRigDebug: tuning.showRigDebug,
         showPerfHud: tuning.showPerfHud,
-        hd2dEnabled: tuning.hd2dEnabled,
-        light2dEnabled: tuning.light2dEnabled,
-        bgmEnabled: tuning.bgmEnabled,
       };
       localStorage.setItem(DEV_STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -204,8 +194,8 @@ class DevMenuImpl {
     btn.textContent = 'DEV';
     Object.assign(btn.style, {
       position: 'fixed',
-      top: 'calc(var(--sat, 0px) + 60px)',
-      right: '8px',
+      bottom: 'calc(var(--sab, 0px) + 124px)',
+      left: '10px',
       background: 'rgba(20, 18, 16, 0.85)',
       color: '#ffb703',
       border: '1px solid #ffb703',
@@ -228,10 +218,10 @@ class DevMenuImpl {
     const drawer = document.createElement('div');
     Object.assign(drawer.style, {
       position: 'fixed',
-      top: 'calc(var(--sat, 0px) + 94px)',
-      right: '8px',
+      bottom: 'calc(var(--sab, 0px) + 158px)',
+      left: '10px',
       width: '248px',
-      maxHeight: '76dvh',
+      maxHeight: '68dvh',
       overflowY: 'auto',
       background: 'rgba(18, 17, 15, 0.95)',
       border: '1px solid rgba(255, 183, 3, 0.65)',
@@ -263,15 +253,6 @@ class DevMenuImpl {
         </label>
         <label style="display:flex;justify-content:space-between;align-items:center;">
           <span>Max Weapon (5-way AP)</span><input id="dev-maxwep" type="checkbox" ${tuning.maxWeapon ? 'checked' : ''} />
-        </label>
-        <label style="display:flex;justify-content:space-between;align-items:center;">
-          <span>HD-2D PostFX (Tilt-Shift)</span><input id="dev-hd2d" type="checkbox" ${tuning.hd2dEnabled ? 'checked' : ''} />
-        </label>
-        <label style="display:flex;justify-content:space-between;align-items:center;">
-          <span>Light2D Point Lights</span><input id="dev-light2d" type="checkbox" ${tuning.light2dEnabled ? 'checked' : ''} />
-        </label>
-        <label style="display:flex;justify-content:space-between;align-items:center;">
-          <span>WWI Dynamic BGM</span><input id="dev-bgm" type="checkbox" ${tuning.bgmEnabled ? 'checked' : ''} />
         </label>
 
         <div style="border-top:1px solid #333;padding-top:6px;">
@@ -360,21 +341,6 @@ class DevMenuImpl {
     };
     q<HTMLInputElement>('dev-maxwep').onchange = (e) => {
       tuning.maxWeapon = (e.target as HTMLInputElement).checked;
-      this.persist();
-    };
-    q<HTMLInputElement>('dev-hd2d').onchange = (e) => {
-      tuning.hd2dEnabled = (e.target as HTMLInputElement).checked;
-      this.persist();
-    };
-    q<HTMLInputElement>('dev-light2d').onchange = (e) => {
-      tuning.light2dEnabled = (e.target as HTMLInputElement).checked;
-      this.persist();
-    };
-    q<HTMLInputElement>('dev-bgm').onchange = (e) => {
-      tuning.bgmEnabled = (e.target as HTMLInputElement).checked;
-      if (!tuning.bgmEnabled) {
-        audioManager.setBgmMode('off');
-      }
       this.persist();
     };
 
