@@ -5,7 +5,7 @@ import { Enemy, EnemyArchetype } from '../entities/Enemy';
 import { PowerUpKind, PowerUpPickup } from '../entities/PowerUpPickup';
 import { RescuePickup } from '../entities/RescuePickup';
 import { StarPickup } from '../entities/StarPickup';
-import { TEXTURES } from '../visuals/TextureFactory';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 interface PooledVfx {
   sprite: Phaser.GameObjects.Image;
@@ -82,9 +82,11 @@ export class PoolManager {
         startAlpha: 1,
       });
     }
+    const craterScale = getTextureBaseScale(scene, TEXTURES.CRATER);
     for (let i = 0; i < 20; i++) {
       const sprite = scene.add
         .image(-100, -100, TEXTURES.CRATER)
+        .setScale(craterScale)
         .setDepth(DEPTH.GROUND_CRATERS)
         .setVisible(false);
       this.craters.push({ sprite, active: false });

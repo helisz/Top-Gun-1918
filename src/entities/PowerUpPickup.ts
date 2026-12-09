@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT } from '../config/constants';
 import { createCrispText } from '../config/render';
-import { TEXTURES } from '../visuals/TextureFactory';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 export type PowerUpKind = 'overdrive' | 'repair' | 'wingman';
 
@@ -15,6 +15,8 @@ export class PowerUpPickup {
   public readonly sprite: Phaser.GameObjects.Image;
   public readonly halo: Phaser.GameObjects.Arc;
   public readonly label: Phaser.GameObjects.Text;
+  private readonly sceneRef: Phaser.Scene;
+  private baseScale = 1;
   public active = false;
   public kind: PowerUpKind = 'overdrive';
   public x = 0;
@@ -22,6 +24,7 @@ export class PowerUpPickup {
   private age = 0;
 
   constructor(scene: Phaser.Scene) {
+    this.sceneRef = scene;
     this.halo = scene.add
       .arc(-100, -100, 22, 0, 360, false, 0xffb703, 0.16)
       .setStrokeStyle(2, 0xffb703, 0.8)
@@ -53,12 +56,13 @@ export class PowerUpPickup {
     this.y = y;
     this.age = 0;
     const meta = KIND_META[kind];
+    this.baseScale = getTextureBaseScale(this.sceneRef, meta.tex);
     this.halo
       .setFillStyle(meta.halo, 0.16)
       .setStrokeStyle(2, meta.halo, 0.85)
       .setPosition(x, y)
       .setVisible(true);
-    this.sprite.setTexture(meta.tex).setPosition(x, y).setVisible(true);
+    this.sprite.setTexture(meta.tex).setScale(this.baseScale).setPosition(x, y).setVisible(true);
     this.label.setText(meta.label).setColor(meta.labelColor).setPosition(Math.round(x), Math.round(y + 18)).setVisible(true);
   }
 
@@ -67,7 +71,7 @@ export class PowerUpPickup {
     this.age += dtSec;
     this.y += 78 * dtSec;
     const pulse = 0.95 + Math.sin(this.age * 8) * 0.08;
-    this.sprite.setPosition(this.x, this.y).setScale(pulse);
+    this.sprite.setPosition(this.x, this.y).setScale(pulse * this.baseScale);
     this.halo.setPosition(this.x, this.y).setScale(1.0 + Math.sin(this.age * 6) * 0.18);
     this.label.setPosition(Math.round(this.x), Math.round(this.y + 19));
 

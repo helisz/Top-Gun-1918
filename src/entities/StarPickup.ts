@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT, GAME_WIDTH } from '../config/constants';
-import { TEXTURES } from '../visuals/TextureFactory';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 /**
  * Pooled Star pickup:
@@ -9,6 +9,7 @@ import { TEXTURES } from '../visuals/TextureFactory';
  */
 export class StarPickup {
   public readonly sprite: Phaser.GameObjects.Image;
+  private readonly baseScale: number;
   public active = false;
   public x = 0;
   public y = 0;
@@ -20,8 +21,10 @@ export class StarPickup {
   private spin = 0;
 
   constructor(scene: Phaser.Scene) {
+    this.baseScale = getTextureBaseScale(scene, TEXTURES.STAR);
     this.sprite = scene.add
       .image(-100, -100, TEXTURES.STAR)
+      .setScale(this.baseScale)
       .setDepth(DEPTH.PICKUPS)
       .setVisible(false);
   }
@@ -40,7 +43,7 @@ export class StarPickup {
     this.vy = Math.sin(angle) * burstSpeed - 40;
     this.spin = (Math.random() - 0.5) * 6;
 
-    this.sprite.setPosition(x, y).setScale(value > 1 ? 1.25 : 0.95).setVisible(true);
+    this.sprite.setPosition(x, y).setScale((value > 1 ? 1.25 : 0.95) * this.baseScale).setVisible(true);
   }
 
   /** Returns true if collected by player */

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_WIDTH } from '../config/constants';
-import { TEXTURES } from '../visuals/TextureFactory';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 export interface BossPart {
   id: string;
@@ -38,9 +38,13 @@ export class Boss {
   private phaseAge = 0;
   private bulletSpeedMult = 1.0;
 
+  private readonly sceneRef: Phaser.Scene;
+
   constructor(scene: Phaser.Scene) {
+    this.sceneRef = scene;
     this.hull = scene.add
       .image(this.x, this.y, TEXTURES.BOSS_HULL)
+      .setScale(getTextureBaseScale(scene, TEXTURES.BOSS_HULL))
       .setDepth(DEPTH.AIR_ENEMIES)
       .setVisible(false);
 
@@ -52,9 +56,11 @@ export class Boss {
       { id: 'CORE', ox: 0, oy: -4, pattern: 'ring', hp: 320 },
     ];
 
+    const partBaseScale = getTextureBaseScale(scene, TEXTURES.BOSS_PART);
     for (const def of partDefs) {
       const sp = scene.add
         .image(this.x + def.ox, this.y + def.oy, TEXTURES.BOSS_PART)
+        .setScale(partBaseScale)
         .setDepth(DEPTH.AIR_ENEMIES + 2)
         .setVisible(false);
       this.parts.push({
@@ -86,9 +92,14 @@ export class Boss {
     this.phaseAge = 0;
     this.bulletSpeedMult = bulletSpeedMult;
 
-    this.hull.setTint(tint).setPosition(this.x, this.y).setVisible(true);
+    this.hull
+      .setScale(getTextureBaseScale(this.sceneRef, TEXTURES.BOSS_HULL))
+      .setTint(tint)
+      .setPosition(this.x, this.y)
+      .setVisible(true);
 
     const baseHps = [220, 220, 180, 180, 320];
+    const partBaseScale = getTextureBaseScale(this.sceneRef, TEXTURES.BOSS_PART);
     this.parts.forEach((p, idx) => {
       p.maxHp = Math.round(baseHps[idx] * hpMult);
       p.hp = p.maxHp;
@@ -98,6 +109,7 @@ export class Boss {
       p.smokeTimer = 0;
       p.sprite
         .setTexture(TEXTURES.BOSS_PART)
+        .setScale(partBaseScale)
         .clearTint()
         .setPosition(this.x + p.offsetX, this.y + p.offsetY)
         .setVisible(true);
@@ -136,7 +148,10 @@ export class Boss {
     if (part.hp <= 0) {
       part.hp = 0;
       part.destroyed = true;
-      part.sprite.clearTint().setTexture(TEXTURES.BOSS_PART_WRECK);
+      part.sprite
+        .clearTint()
+        .setTexture(TEXTURES.BOSS_PART_WRECK)
+        .setScale(getTextureBaseScale(this.sceneRef, TEXTURES.BOSS_PART_WRECK));
 
       const allDestroyed = this.parts.every((pt) => pt.destroyed);
       if (allDestroyed) {

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT } from '../config/constants';
-import { TEXTURES } from '../visuals/TextureFactory';
+import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 /**
  * Sky Force Reloaded classic Hover Rescue mechanic:
@@ -19,6 +19,7 @@ export class RescuePickup {
   constructor(scene: Phaser.Scene) {
     this.sprite = scene.add
       .image(-100, -100, TEXTURES.RESCUE_PILOT)
+      .setScale(getTextureBaseScale(scene, TEXTURES.RESCUE_PILOT))
       .setDepth(DEPTH.PICKUPS)
       .setVisible(false);
   }
