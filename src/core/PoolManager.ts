@@ -221,17 +221,17 @@ export class PoolManager {
     }
   }
 
-  public spawnSmoke(x: number, y: number, dark: boolean): void {
+  public spawnSmoke(x: number, y: number, dark: boolean, upward = false): void {
     const p = this.acquireVfx();
     if (!p) return;
     p.active = true;
-    p.vx = (Math.random() - 0.5) * 24;
-    p.vy = 45 + Math.random() * 35;
+    p.vx = (Math.random() - 0.5) * 26;
+    p.vy = upward ? -(52 + Math.random() * 44) : 45 + Math.random() * 35;
     p.age = 0;
-    p.life = dark ? 0.55 : 0.42;
+    p.life = dark ? 0.58 : 0.44;
     p.startScale = 0.45;
-    p.endScale = 1.45;
-    p.startAlpha = dark ? 0.65 : 0.42;
+    p.endScale = 1.5;
+    p.startAlpha = dark ? 0.68 : 0.44;
     p.sprite
       .setTexture(TEXTURES.PARTICLE_SMOKE)
       .setTint(dark ? 0x1d1d1d : 0xd9d4c7)
@@ -240,6 +240,31 @@ export class PoolManager {
       .setScale(p.startScale)
       .setAlpha(p.startAlpha)
       .setVisible(true);
+  }
+
+  /** Spawns small armor/wood debris shards bursting upward when Boss Phase 2 hull is hit. */
+  public spawnHullDebris(x: number, y: number): void {
+    const colors = [0x4a4238, 0x2b2622, 0xc9a35e];
+    for (let i = 0; i < 3; i++) {
+      const p = this.acquireVfx();
+      if (!p) return;
+      p.active = true;
+      p.vx = (Math.random() - 0.5) * 115;
+      p.vy = -(115 + Math.random() * 135);
+      p.age = 0;
+      p.life = 0.3 + Math.random() * 0.16;
+      p.startScale = 0.75 + Math.random() * 0.4;
+      p.endScale = 0.2;
+      p.startAlpha = 0.95;
+      p.sprite
+        .setTexture(TEXTURES.PARTICLE_SPARK)
+        .setTint(colors[i % colors.length])
+        .setBlendMode(Phaser.BlendModes.NORMAL)
+        .setPosition(x + (Math.random() - 0.5) * 10, y + (Math.random() - 0.5) * 8)
+        .setScale(p.startScale)
+        .setAlpha(0.95)
+        .setVisible(true);
+    }
   }
 
   public spawnExplosion(x: number, y: number, large: boolean): void {

@@ -23,7 +23,7 @@ export interface BossPart {
 
 export interface BossUpdateHooks {
   onFireBullet: (x: number, y: number, vx: number, vy: number, tex: string, r: number) => void;
-  onSpawnSmoke: (x: number, y: number, dark: boolean) => void;
+  onSpawnSmoke: (x: number, y: number, dark: boolean, upward?: boolean) => void;
   onLaserCharge?: () => void;
   onLaserFire?: () => void;
 }
@@ -31,6 +31,13 @@ export interface BossUpdateHooks {
 export interface BossLaserBeam {
   offsetX: number;
   halfWidth: number;
+}
+
+interface HullDamageZone {
+  ox: number;
+  oy: number;
+  hits: number;
+  smokeTimer: number;
 }
 
 /**
@@ -58,8 +65,7 @@ export class Boss {
 
   private phaseAge = 0;
   private bulletSpeedMult = 1.0;
-  private hullFlashTimer = 0;
-  private hullSmokeTimer = 0;
+  private damageZones: HullDamageZone[] = [];
   private hullFireTimer = 1.2;
   private hullFireCycle = 0;
   private laserTimer = 1.8;
@@ -132,8 +138,7 @@ export class Boss {
     this.bulletSpeedMult = bulletSpeedMult;
 
     this.hullExposed = false;
-    this.hullFlashTimer = 0;
-    this.hullSmokeTimer = 0;
+    this.damageZones = [];
     this.hullFireTimer = 1.1;
     this.hullFireCycle = 0;
     this.laserState = 'IDLE';
@@ -228,6 +233,7 @@ export class Boss {
         // Transition to Phase 2: Hide wrecked Phase 1 turrets & expose Hull Core + Vertical Laser!
         this.hullExposed = true;
         this.hullHp = this.hullMaxHp;
+        this.damageZones = [];
         this.laserState = 'IDLE';
         this.laserTimer = 1.25;
         this.laserProgress = 0;
@@ -244,13 +250,45 @@ export class Boss {
     return { partDestroyed: false, phase2Started: false, bossDefeated: false, ricochet };
   }
 
-  public damageHull(damage: number): { bossDefeated: boolean } {
+  public damageHull(damage: number, hitX = this.x, hitY = this.y): { bossDefeated: boolean } {
     if (!this.active || !this.hullExposed) {
       return { bossDefeated: false };
     }
     this.hullHp -= damage;
-    this.hullFlashTimer = 0.045;
-    this.hull.setTintFill(0xffffff);
+
+    // Record hit location into up to 5 localized smoke zones (no full-body white flash)
+    const ox = Phaser.Math.Clamp(hitX - this.x, -170, 170);
+    const oy = Phaser.Math.Clamp(hitY - this.y, -68, 68);
+    let nearest: HullDamageZone | null = null;
+    let nearestDistSq = 46 * 46;
+    for (const z of this.damageZones) {
+      const dx = z.ox - ox;
+      const dy = z.oy - oy;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < nearestDistSq) {
+        nearestDistSq = dSq;
+        nearest = z;
+      }
+    }
+    if (nearest) {
+      nearest.hits++;
+      nearest.ox = Phaser.Math.Linear(nearest.ox, ox, 0.2);
+      nearest.oy = Phaser.Math.Linear(nearest.oy, oy, 0.2);
+    } else if (this.damageZones.length < 5) {
+      this.damageZones.push({ ox, oy, hits: 1, smokeTimer: 0 });
+    } else {
+      // Already at 5-spot cap: boost the closest existing zone
+      let closest = this.damageZones[0];
+      let bestSq = Number.MAX_VALUE;
+      for (const z of this.damageZones) {
+        const dSq = (z.ox - ox) * (z.ox - ox) + (z.oy - oy) * (z.oy - oy);
+        if (dSq < bestSq) {
+          bestSq = dSq;
+          closest = z;
+        }
+      }
+      closest.hits++;
+    }
 
     if (this.hullHp <= 0) {
       this.hullHp = 0;
@@ -263,18 +301,6 @@ export class Boss {
   public update(dtSec: number, playerX: number, playerY: number, hooks: BossUpdateHooks): void {
     if (!this.active) return;
     this.phaseAge += dtSec;
-
-    if (this.hullFlashTimer > 0) {
-      this.hullFlashTimer -= dtSec;
-      if (this.hullFlashTimer <= 0) {
-        if (this.hullExposed) {
-          // Subtle crimson overheat glow on exposed core hull
-          this.hull.setTint(0xffd6cc);
-        } else {
-          this.hull.clearTint();
-        }
-      }
-    }
 
     let aliveParts = 0;
     for (const pt of this.parts) {
@@ -425,13 +451,14 @@ export class Boss {
       }
     }
 
-    // Phase 2: Exposed Hull Core — Telegraphed Vertical Laser + Flank Barrages
+    // Phase 2: Exposed Hull Core — Localized Upward Smoke (max 5 spots) + Telegraphed Vertical Laser + Flank Barrages
     if (this.hullExposed) {
-      if (this.hullHp < this.hullMaxHp * 0.65) {
-        this.hullSmokeTimer -= dtSec;
-        if (this.hullSmokeTimer <= 0) {
-          this.hullSmokeTimer = 0.14;
-          hooks.onSpawnSmoke(this.x + (Math.random() - 0.5) * 140, this.y + (Math.random() - 0.5) * 50, true);
+      for (const z of this.damageZones) {
+        if (z.hits < 3) continue;
+        z.smokeTimer -= dtSec;
+        if (z.smokeTimer <= 0) {
+          z.smokeTimer = Math.max(0.09, 0.24 - z.hits * 0.008);
+          hooks.onSpawnSmoke(this.x + z.ox, this.y + z.oy, z.hits >= 8, true);
         }
       }
 

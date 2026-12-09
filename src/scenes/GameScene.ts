@@ -1484,7 +1484,7 @@ export class GameScene extends Phaser.Scene {
     if (this.boss.active) {
       this.boss.update(dtSec, this.player.x, this.player.y, {
         onFireBullet: (bx, by, bvx, bvy, tex, r) => this.pools.spawnEnemyBullet(bx, by, bvx, bvy, tex, r),
-        onSpawnSmoke: (sx, sy, dark) => this.pools.spawnSmoke(sx, sy, dark),
+        onSpawnSmoke: (sx, sy, dark, upward) => this.pools.spawnSmoke(sx, sy, dark, Boolean(upward)),
         onLaserCharge: () => {
           audioManager.playTelegraph();
         },
@@ -1575,13 +1575,14 @@ export class GameScene extends Phaser.Scene {
 
       if (!consumed && this.boss.active) {
         if (this.boss.hullExposed) {
-          // Phase 2: Direct hits on the exposed Boss hull core
+          // Phase 2: Direct hits on the exposed Boss hull core (localized smoke + upward debris)
           const dx = b.x - this.boss.x;
           const dy = b.y - this.boss.y;
           const r = b.radius + this.boss.hullHitRadius;
           if (dx * dx + dy * dy <= r * r) {
-            const res = this.boss.damageHull(b.damage);
+            const res = this.boss.damageHull(b.damage, b.x, b.y);
             this.pools.spawnSpark(b.x, b.y, false);
+            this.pools.spawnHullDebris(b.x, b.y);
             audioManager.playHit(false);
             b.deactivate();
             if (res.bossDefeated) {
