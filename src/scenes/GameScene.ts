@@ -34,8 +34,13 @@ export class GameScene extends Phaser.Scene {
   private ambientMotes: AmbientMote[] = [];
 
   private hd2dAttached = false;
+  private light2dAttached = false;
   private hd2dAutoDisabled = false;
   private lowFpsTimer = 0;
+
+  private playerLight: Phaser.GameObjects.Light | null = null;
+  private accentLight: Phaser.GameObjects.Light | null = null;
+  private flashLights: Array<{ light: Phaser.GameObjects.Light; life: number; maxLife: number }> = [];
 
   private inputCtrl!: InputController;
   private pools!: PoolManager;
@@ -86,20 +91,51 @@ export class GameScene extends Phaser.Scene {
     this.hitstopTimer = 0;
     this.sceneAge = 0;
     this.hd2dAttached = false;
+    this.light2dAttached = false;
     this.hd2dAutoDisabled = false;
     this.lowFpsTimer = 0;
+    this.playerLight = null;
+    this.accentLight = null;
+    this.flashLights = [];
 
     // 1. Dual-Camera Isolation Skeleton (pixel-aligned WorldCamera vs ActionCamera)
     this.worldCam = setupLogicalCamera(this.cameras.main, true);
     this.worldCam.setBackgroundColor(this.stageDef.bgTint);
     this.actionCam = setupLogicalCamera(this.cameras.add(0, 0, this.scale.width, this.scale.height), true);
-    this.syncHd2dPipeline();
 
     // 2. Biome Terrain & Low Parallax Clouds
     this.terrain = this.add
       .tileSprite(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, this.stageDef.terrainKey)
       .setDepth(DEPTH.GROUND_TERRAIN);
     this.actionCam.ignore(this.terrain);
+
+    // Initialize Light2D (strict 6-light cap on terrain only) + HD-2D PostFX on worldCam
+    if (this.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer) {
+      const ambientByBiome: Record<string, number> = {
+        ruhr_night: 0x6b7aa1,
+        city_london: 0x7c8aa6,
+        volcano: 0xc29b8a,
+        ocean: 0xb8cde0,
+        desert: 0xe6d6bc,
+        jungle: 0xb8ccb5,
+        city_marne: 0xd4c9b8,
+        wetland: 0xc8c5b8,
+      };
+      this.lights.enable().setAmbientColor(ambientByBiome[this.stageDef.biome] ?? 0xc8c5b8);
+      this.playerLight = this.lights.addLight(GAME_WIDTH / 2, GAME_HEIGHT * 0.78, 220, 0xffd28a, 1.05);
+      this.accentLight = this.lights.addLight(
+        GAME_WIDTH / 2,
+        220,
+        260,
+        this.stageDef.hasSearchlight ? 0xdbeeff : 0xffaa55,
+        this.stageDef.hasSearchlight ? 1.25 : 0.7
+      );
+      for (let i = 0; i < 4; i++) {
+        const l = this.lights.addLight(-500, -500, 190, 0xff8c2b, 0);
+        this.flashLights.push({ light: l, life: 0, maxLife: 0.35 });
+      }
+    }
+    this.syncHd2dPipeline();
 
     this.clouds = [];
     for (let i = 0; i < 4; i++) {
@@ -143,6 +179,8 @@ export class GameScene extends Phaser.Scene {
     this.worldCam.ignore(this.player.rig.body);
     if (this.player.rig.propeller) this.worldCam.ignore(this.player.rig.propeller);
     this.worldCam.ignore(this.player.shieldRing);
+    this.worldCam.ignore(this.player.wingmanLeft);
+    this.worldCam.ignore(this.player.wingmanRight);
     if (this.player.rig.shadow) this.actionCam.ignore(this.player.rig.shadow);
 
     for (const b of this.pools.playerBullets) this.worldCam.ignore(b.sprite);
@@ -257,20 +295,44 @@ export class GameScene extends Phaser.Scene {
 
   private syncHd2dPipeline(): void {
     const isWebGL = this.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer;
-    const shouldAttach = isWebGL && tuning.hd2dEnabled && !this.hd2dAutoDisabled;
-    if (shouldAttach && !this.hd2dAttached) {
+    const shouldAttachPost = isWebGL && tuning.hd2dEnabled && !this.hd2dAutoDisabled;
+    if (shouldAttachPost && !this.hd2dAttached) {
       this.worldCam.setPostPipeline(HD2D_POSTFX_KEY);
       const fx = this.worldCam.getPostPipeline(HD2D_POSTFX_KEY);
       const pipeline = Array.isArray(fx) ? fx[0] : fx;
       if (pipeline instanceof Hd2dWorldPostFx) {
         const tintColor = Phaser.Display.Color.HexStringToColor(this.stageDef.accentHex).color;
-        pipeline.setBiomeTint(tintColor);
+        pipeline.setBiomeTint(tintColor, this.stageDef.biome);
       }
       this.hd2dAttached = true;
-    } else if (!shouldAttach && this.hd2dAttached) {
+    } else if (!shouldAttachPost && this.hd2dAttached) {
       this.worldCam.removePostPipeline(HD2D_POSTFX_KEY);
       this.hd2dAttached = false;
     }
+
+    const shouldAttachLight = isWebGL && tuning.light2dEnabled && !this.hd2dAutoDisabled;
+    if (shouldAttachLight && !this.light2dAttached) {
+      this.terrain.setPipeline('Light2D');
+      this.light2dAttached = true;
+    } else if (!shouldAttachLight && this.light2dAttached) {
+      this.terrain.resetPipeline();
+      this.light2dAttached = false;
+    }
+  }
+
+  private triggerLightFlash(x: number, y: number, radius = 210, color = 0xff8c2b, duration = 0.34): void {
+    if (!this.light2dAttached || this.flashLights.length === 0) return;
+    let slot = this.flashLights[0];
+    for (const f of this.flashLights) {
+      if (f.life <= 0) {
+        slot = f;
+        break;
+      }
+      if (f.life < slot.life) slot = f;
+    }
+    slot.life = duration;
+    slot.maxLife = duration;
+    slot.light.setPosition(x, y).setRadius(radius).setColor(color).setIntensity(2.2);
   }
 
   private onViewportResized(): void {
@@ -640,6 +702,7 @@ export class GameScene extends Phaser.Scene {
   private handleEnemyKilled(x: number, y: number, isGround: boolean, starDrop: number, formationId: number): void {
     activeRun.enemiesKilled++;
     this.pools.spawnExplosion(x, y, isGround);
+    this.triggerLightFlash(x, y, isGround ? 260 : 190, 0xff8c2b, isGround ? 0.42 : 0.28);
     audioManager.playExplosion(isGround);
 
     if (isGround) {
@@ -653,9 +716,11 @@ export class GameScene extends Phaser.Scene {
       this.pools.spawnStar(x, y, 1);
     }
 
-    // Occasional power-up drop
-    if (Math.random() < 0.08) {
-      this.pools.spawnPowerUp(x, y, Math.random() < 0.5 ? 'overdrive' : 'repair');
+    // Occasional tactical power-up drop (Overdrive / Repair / Allied Wingmen)
+    if (Math.random() < 0.09) {
+      const roll = Math.random();
+      const kind = roll < 0.4 ? 'overdrive' : roll < 0.72 ? 'repair' : 'wingman';
+      this.pools.spawnPowerUp(x, y, kind);
     }
 
     if (formationId > 0) {
@@ -676,16 +741,19 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleBossDefeated(): void {
-    this.hitstopTimer = 0.07;
-    this.actionCam.shake(450, 0.022);
-    this.worldCam.shake(450, 0.022);
+    this.hitstopTimer = 0.09;
+    this.actionCam.shake(480, 0.024);
+    this.worldCam.shake(480, 0.024);
     audioManager.playExplosion(true);
 
     for (let i = 0; i < 18; i++) {
       this.pools.spawnStar(this.boss.x + (Math.random() - 0.5) * 140, this.boss.y + (Math.random() - 0.5) * 70, 2);
     }
     for (let i = 0; i < 5; i++) {
-      this.pools.spawnExplosion(this.boss.x + (Math.random() - 0.5) * 160, this.boss.y + (Math.random() - 0.5) * 60, true);
+      const ex = this.boss.x + (Math.random() - 0.5) * 160;
+      const ey = this.boss.y + (Math.random() - 0.5) * 60;
+      this.pools.spawnExplosion(ex, ey, true);
+      this.triggerLightFlash(ex, ey, 320, 0xffaa33, 0.65);
     }
     for (const b of this.pools.enemyBullets) b.deactivate();
 
@@ -797,6 +865,32 @@ export class GameScene extends Phaser.Scene {
       } else {
         this.searchlightGfx.fillStyle(moteColor, m.alpha * 0.65);
         this.searchlightGfx.fillCircle(m.x, m.y, m.size);
+      }
+    }
+
+    // Update Light2D dynamic point-light pool (strict 6-light cap on terrain)
+    if (this.light2dAttached) {
+      if (this.playerLight) {
+        const firingBoost = this.inputCtrl.isFiring() ? 0.35 : 0;
+        this.playerLight
+          .setPosition(this.player.x, this.player.y - 16)
+          .setIntensity(this.player.alive ? 0.95 + firingBoost : 0);
+      }
+      if (this.accentLight) {
+        if (this.boss.active) {
+          this.accentLight.setPosition(this.boss.x, this.boss.y).setColor(0xff6b35).setIntensity(1.35);
+        } else if (this.stageDef.hasSearchlight) {
+          const sx = GAME_WIDTH / 2 + Math.sin(this.sceneAge * 0.9) * 190;
+          this.accentLight.setPosition(sx, GAME_HEIGHT * 0.42).setColor(0xdbeeff).setIntensity(1.3);
+        } else {
+          this.accentLight.setIntensity(0.45);
+        }
+      }
+      for (const f of this.flashLights) {
+        if (f.life > 0) {
+          f.life = Math.max(0, f.life - rawDtSec);
+          f.light.setIntensity((f.life / f.maxLife) * 2.2);
+        }
       }
     }
 
@@ -1028,6 +1122,10 @@ export class GameScene extends Phaser.Scene {
         this.player.heal(Math.round(this.player.maxHp * 0.25));
         audioManager.playStarPickup();
         this.game.events.emit('hud:banner', 'REPAIR +25% HP');
+        this.emitHud();
+      } else if (picked === 'wingman') {
+        this.player.grantWingmen(10.0);
+        this.game.events.emit('hud:banner', 'WINGMAN SQUADRON! (10s)');
         this.emitHud();
       }
     }

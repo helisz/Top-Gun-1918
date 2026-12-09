@@ -29,6 +29,7 @@ interface PersistedDevState {
   showRigDebug: boolean;
   showPerfHud: boolean;
   hd2dEnabled: boolean;
+  light2dEnabled: boolean;
   bgmEnabled: boolean;
 }
 
@@ -73,6 +74,7 @@ class DevMenuImpl {
       if (typeof parsed.showRigDebug === 'boolean') tuning.showRigDebug = parsed.showRigDebug;
       if (typeof parsed.showPerfHud === 'boolean') tuning.showPerfHud = parsed.showPerfHud;
       if (typeof parsed.hd2dEnabled === 'boolean') tuning.hd2dEnabled = parsed.hd2dEnabled;
+      if (typeof parsed.light2dEnabled === 'boolean') tuning.light2dEnabled = parsed.light2dEnabled;
       if (typeof parsed.bgmEnabled === 'boolean') tuning.bgmEnabled = parsed.bgmEnabled;
     } catch {
       // Ignore storage errors
@@ -92,6 +94,7 @@ class DevMenuImpl {
         showRigDebug: tuning.showRigDebug,
         showPerfHud: tuning.showPerfHud,
         hd2dEnabled: tuning.hd2dEnabled,
+        light2dEnabled: tuning.light2dEnabled,
         bgmEnabled: tuning.bgmEnabled,
       };
       localStorage.setItem(DEV_STORAGE_KEY, JSON.stringify(state));
@@ -265,6 +268,9 @@ class DevMenuImpl {
           <span>HD-2D PostFX (Tilt-Shift)</span><input id="dev-hd2d" type="checkbox" ${tuning.hd2dEnabled ? 'checked' : ''} />
         </label>
         <label style="display:flex;justify-content:space-between;align-items:center;">
+          <span>Light2D Point Lights</span><input id="dev-light2d" type="checkbox" ${tuning.light2dEnabled ? 'checked' : ''} />
+        </label>
+        <label style="display:flex;justify-content:space-between;align-items:center;">
           <span>WWI Dynamic BGM</span><input id="dev-bgm" type="checkbox" ${tuning.bgmEnabled ? 'checked' : ''} />
         </label>
 
@@ -358,6 +364,10 @@ class DevMenuImpl {
     };
     q<HTMLInputElement>('dev-hd2d').onchange = (e) => {
       tuning.hd2dEnabled = (e.target as HTMLInputElement).checked;
+      this.persist();
+    };
+    q<HTMLInputElement>('dev-light2d').onchange = (e) => {
+      tuning.light2dEnabled = (e.target as HTMLInputElement).checked;
       this.persist();
     };
     q<HTMLInputElement>('dev-bgm').onchange = (e) => {

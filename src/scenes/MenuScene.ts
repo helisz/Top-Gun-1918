@@ -132,7 +132,7 @@ export class MenuScene extends Phaser.Scene {
       }
     ).setOrigin(0.5);
 
-    const ver = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT - 38, 'v0.5.0 HD-2D  (连点标题或此处 5 次开启/关闭开发者模式)', {
+    const ver = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT - 38, 'v1.0.0 HD-2D  (连点标题或此处 5 次开启/关闭开发者模式)', {
       fontFamily: 'monospace',
       fontSize: '11px',
       color: '#a39780',

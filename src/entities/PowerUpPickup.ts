@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT } from '../config/constants';
 import { TEXTURES } from '../visuals/TextureFactory';
 
-export type PowerUpKind = 'overdrive' | 'repair';
+export type PowerUpKind = 'overdrive' | 'repair' | 'wingman';
 
 export class PowerUpPickup {
   public readonly sprite: Phaser.GameObjects.Image;
@@ -25,10 +25,13 @@ export class PowerUpPickup {
     this.x = x;
     this.y = y;
     this.age = 0;
-    this.sprite
-      .setTexture(kind === 'overdrive' ? TEXTURES.POWERUP_OVERDRIVE : TEXTURES.POWERUP_REPAIR)
-      .setPosition(x, y)
-      .setVisible(true);
+    const tex =
+      kind === 'overdrive'
+        ? TEXTURES.POWERUP_OVERDRIVE
+        : kind === 'wingman'
+          ? TEXTURES.POWERUP_WINGMAN
+          : TEXTURES.POWERUP_REPAIR;
+    this.sprite.setTexture(tex).setPosition(x, y).setVisible(true);
   }
 
   public update(dtSec: number, playerX: number, playerY: number, playerAlive: boolean): PowerUpKind | null {

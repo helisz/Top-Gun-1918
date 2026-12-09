@@ -74,6 +74,7 @@
 | `rescue_pilot` | `36 × 38` | 跳伞友军飞行员 / 救生艇 |
 | `powerup_overdrive` | `32 × 32` | 过载射速道具 |
 | `powerup_repair` | `32 × 32` | 紧急维修扳手道具 |
+| `powerup_wingman` | `32 × 32` | 僚机支援编队道具 |
 | `crater` | `48 × 48` | 地面焦黑弹坑残骸 |
 | `cloud` | `128 × 84` | 低空半透明云雾 |
 

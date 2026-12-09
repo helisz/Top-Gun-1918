@@ -14,6 +14,8 @@ export type PlayerBankState =
 export class Player {
   public readonly rig: EntityVisualRig;
   public readonly shieldRing: Phaser.GameObjects.Arc;
+  public readonly wingmanLeft: Phaser.GameObjects.Image;
+  public readonly wingmanRight: Phaser.GameObjects.Image;
 
   public x: number;
   public y: number;
@@ -30,6 +32,7 @@ export class Player {
   public shieldTimer = 0;
   public invulnTimer = 0;
   public overdriveTimer = 0;
+  public wingmanTimer = 0;
   public alive = true;
 
   private mainCannonLevel = 1;
@@ -39,6 +42,7 @@ export class Player {
   private hasRearGunner = false;
   private forceArmorPiercing = false;
   private rearGunCooldown = 0;
+  private wingmanFireCd = 0;
 
   private fireCooldown = 0;
   private smokeTimer = 0;
@@ -76,6 +80,19 @@ export class Player {
       .setStrokeStyle(2.5, 0x90e0ef, 0.9)
       .setDepth(DEPTH.PLAYER + 2)
       .setVisible(false);
+
+    this.wingmanLeft = scene.add
+      .image(this.x - 54, this.y + 24, TEXTURES.PLAYER_LEVEL)
+      .setScale(0.62)
+      .setTint(0xb7e4c7)
+      .setDepth(DEPTH.PLAYER - 1)
+      .setVisible(false);
+    this.wingmanRight = scene.add
+      .image(this.x + 54, this.y + 24, TEXTURES.PLAYER_LEVEL)
+      .setScale(0.62)
+      .setTint(0xb7e4c7)
+      .setDepth(DEPTH.PLAYER - 1)
+      .setVisible(false);
   }
 
   public applyLoadout(
@@ -110,13 +127,17 @@ export class Player {
     this.hp = Math.max(1, Math.round(this.maxHp * hpRatio));
     this.shieldTimer = 0;
     this.overdriveTimer = 0;
+    this.wingmanTimer = 0;
     this.invulnTimer = 1.0;
     this.alive = true;
     this.fireCooldown = 0;
+    this.wingmanFireCd = 0;
     this.rig.setVisible(true);
     this.rig.setAlpha(1);
     this.rig.setPosition(this.x, this.y);
     this.shieldRing.setVisible(false);
+    this.wingmanLeft.setVisible(false);
+    this.wingmanRight.setVisible(false);
   }
 
   public heal(amount: number): void {
@@ -126,6 +147,11 @@ export class Player {
 
   public grantOverdrive(seconds = 6.0): void {
     this.overdriveTimer = Math.max(this.overdriveTimer, seconds);
+    audioManager.playSkill();
+  }
+
+  public grantWingmen(seconds = 10.0): void {
+    this.wingmanTimer = Math.max(this.wingmanTimer, seconds);
     audioManager.playSkill();
   }
 
@@ -170,6 +196,8 @@ export class Player {
       this.rig.setStateLabel('EXPLODING');
       this.rig.setVisible(false);
       this.shieldRing.setVisible(false);
+      this.wingmanLeft.setVisible(false);
+      this.wingmanRight.setVisible(false);
       audioManager.playExplosion(true);
     }
     return true;
@@ -295,6 +323,28 @@ export class Player {
         onSpawnBullet(this.x, this.y + 16, -120, 420, 10, false);
         onSpawnBullet(this.x, this.y + 16, 120, 420, 10, false);
       }
+    }
+
+    // Allied Wingman Support (twin flanking biplanes firing synchronized rounds)
+    if (this.wingmanTimer > 0) {
+      this.wingmanTimer = Math.max(0, this.wingmanTimer - dtSec);
+      const bob = Math.sin(performance.now() * 0.006) * 4;
+      const lx = Phaser.Math.Clamp(this.x - 54, 18, GAME_WIDTH - 18);
+      const rx = Phaser.Math.Clamp(this.x + 54, 18, GAME_WIDTH - 18);
+      const wy = this.y + 22 + bob;
+      const fade = this.wingmanTimer < 2.0 ? (Math.floor(this.wingmanTimer * 10) % 2 === 0 ? 0.45 : 0.95) : 0.95;
+      this.wingmanLeft.setVisible(true).setPosition(lx, wy).setAlpha(fade);
+      this.wingmanRight.setVisible(true).setPosition(rx, wy).setAlpha(fade);
+
+      this.wingmanFireCd -= dtSec;
+      if (firing && this.wingmanFireCd <= 0) {
+        this.wingmanFireCd = 0.22;
+        onSpawnBullet(lx, wy - 14, 0, -820, 10, this.forceArmorPiercing);
+        onSpawnBullet(rx, wy - 14, 0, -820, 10, this.forceArmorPiercing);
+      }
+    } else {
+      this.wingmanLeft.setVisible(false);
+      this.wingmanRight.setVisible(false);
     }
   }
 }

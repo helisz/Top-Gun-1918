@@ -4,6 +4,7 @@ import { createCrispText, setupLogicalCamera } from '../config/render';
 import { audioManager } from '../core/AudioManager';
 import { activeRun } from '../core/RunState';
 import { getStageDef } from '../data/stages';
+import { createBrassPanel, createBrassPill } from '../ui/VintageUi';
 import { TEXTURES } from '../visuals/TextureFactory';
 
 export interface PhaseMapData {
@@ -34,36 +35,34 @@ export class PhaseMapScene extends Phaser.Scene {
     const stage = getStageDef(activeRun.stageId);
     const toPhase = this.dataIn.toPhase;
 
-    // Vintage parchment backdrop
-    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x2a241b);
-    this.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 36, GAME_HEIGHT - 120, 0x3b3326)
-      .setStrokeStyle(3, 0xb89c6e);
+    // Vintage parchment backdrop + riveted brass war-room frame
+    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x1c1711);
+    createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 32, GAME_HEIGHT - 96, {
+      fill: 0x332b20,
+      border: 0xd4a359,
+      alpha: 0.98,
+    });
 
-    // Subtle grid lines
+    // Subtle military map grid lines
     const grid = this.add.graphics();
     grid.lineStyle(1, 0x6b5c43, 0.35);
     for (let x = 54; x < GAME_WIDTH - 20; x += 60) {
-      grid.lineBetween(x, 70, x, GAME_HEIGHT - 70);
+      grid.lineBetween(x, 76, x, GAME_HEIGHT - 76);
     }
-    for (let y = 90; y < GAME_HEIGHT - 70; y += 70) {
+    for (let y = 96; y < GAME_HEIGHT - 76; y += 70) {
       grid.lineBetween(24, y, GAME_WIDTH - 24, y);
     }
 
-    createCrispText(this, GAME_WIDTH / 2, 108, `STAGE ${stage.id} · ${stage.name}`, {
-        fontFamily: 'Georgia, serif',
-        fontSize: '26px',
-        fontStyle: 'bold',
-        color: '#f4e4c1',
-      })
-      .setOrigin(0.5);
+    createCrispText(this, GAME_WIDTH / 2, 104, `STAGE ${stage.id} · ${stage.name}`, {
+      fontFamily: 'Georgia, serif',
+      fontSize: '26px',
+      fontStyle: 'bold',
+      color: '#f4e4c1',
+      stroke: '#1e160d',
+      strokeThickness: 4,
+    }).setOrigin(0.5);
 
-    createCrispText(this, GAME_WIDTH / 2, 144, '战区航线进度图 · FLIGHT ROUTE', {
-        fontFamily: 'monospace',
-        fontSize: '13px',
-        color: '#d4a359',
-      })
-      .setOrigin(0.5);
+    createBrassPill(this, GAME_WIDTH / 2, 144, 270, 26, '战区航线进度图 · FLIGHT ROUTE', '#ffd166', '12px');
 
     // 5 Phase Nodes along a winding vertical S-curve (bottom = Phase 1 -> top = Phase 5 Boss)
     const nodes = [
@@ -101,25 +100,23 @@ export class PhaseMapScene extends Phaser.Scene {
       const done = pNum < toPhase;
       const current = pNum === toPhase;
 
-      const fill = done ? 0x3a6b48 : current ? 0xb84a27 : 0x262119;
+      const fill = done ? 0x2f6b47 : current ? 0xa63a24 : 0x262119;
       const stroke = current ? 0xffd166 : done ? 0x74c69d : 0x8f7e62;
 
       this.add.circle(pt.x, pt.y, current ? 30 : 24, fill).setStrokeStyle(current ? 3.5 : 2, stroke);
       createCrispText(this, pt.x, pt.y, done ? '✓' : icons[idx], {
-          fontSize: current ? '22px' : '18px',
-          color: '#fff8eb',
-        })
-        .setOrigin(0.5);
+        fontSize: current ? '22px' : '18px',
+        color: '#fff8eb',
+      }).setOrigin(0.5);
 
       const labelX = pt.x < GAME_WIDTH / 2 ? pt.x + 42 : pt.x - 42;
       const originX = pt.x < GAME_WIDTH / 2 ? 0 : 1;
       createCrispText(this, labelX, pt.y, `P${pNum} ${cfg.title}`, {
-          fontFamily: 'sans-serif',
-          fontSize: current ? '15px' : '13px',
-          fontStyle: current ? 'bold' : 'normal',
-          color: current ? '#ffd166' : done ? '#95d5b2' : '#bfb5a2',
-        })
-        .setOrigin(originX, 0.5);
+        fontFamily: 'sans-serif',
+        fontSize: current ? '15px' : '13px',
+        fontStyle: current ? 'bold' : 'normal',
+        color: current ? '#ffd166' : done ? '#95d5b2' : '#bfb5a2',
+      }).setOrigin(originX, 0.5);
     });
 
     // Animated plane icon flying from previous node to target node
@@ -140,30 +137,33 @@ export class PhaseMapScene extends Phaser.Scene {
     });
 
     if (this.dataIn.penaltyApplied) {
-      createCrispText(this, GAME_WIDTH / 2, 790, '⚠ 强行突进惩罚：-30% 阶段星星 · 70% 血量开局', {
-          fontFamily: 'sans-serif',
-          fontSize: '13px',
-          fontStyle: 'bold',
-          color: '#ff6b6b',
-        })
-        .setOrigin(0.5);
+      createCrispText(this, GAME_WIDTH / 2, 788, '⚠ 强行突进惩罚：-30% 阶段星星 · 70% 血量开局', {
+        fontFamily: 'sans-serif',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#ff6b6b',
+      }).setOrigin(0.5);
     }
 
     const nextCfg = stage.phases[toIdx];
+    createBrassPanel(this, GAME_WIDTH / 2, 845, 420, 62, {
+      fill: 0x1e1913,
+      border: 0xb88b4a,
+      alpha: 0.92,
+      rivets: false,
+    });
     createCrispText(this, GAME_WIDTH / 2, 835, `即将进入：Phase ${toPhase} — ${nextCfg.title}`, {
-        fontFamily: 'sans-serif',
-        fontSize: '16px',
-        fontStyle: 'bold',
-        color: '#fff8eb',
-      })
-      .setOrigin(0.5);
+      fontFamily: 'sans-serif',
+      fontSize: '16px',
+      fontStyle: 'bold',
+      color: '#fff8eb',
+    }).setOrigin(0.5);
 
-    createCrispText(this, GAME_WIDTH / 2, 870, '点击任意处立即出发', {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        color: '#bfb5a2',
-      })
-      .setOrigin(0.5);
+    createCrispText(this, GAME_WIDTH / 2, 860, '点击任意处立即出发 ▶', {
+      fontFamily: 'monospace',
+      fontSize: '12px',
+      color: '#ffd166',
+    }).setOrigin(0.5);
 
     this.input.once('pointerdown', () => {
       audioManager.unlock();

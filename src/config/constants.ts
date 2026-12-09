@@ -69,6 +69,7 @@ export interface RuntimeTuning {
   showRigDebug: boolean;
   showPerfHud: boolean;
   hd2dEnabled: boolean;
+  light2dEnabled: boolean;
   bgmEnabled: boolean;
 }
 
@@ -82,6 +83,7 @@ export const tuning: RuntimeTuning = {
   showRigDebug: false,
   showPerfHud: true,
   hd2dEnabled: true,
+  light2dEnabled: true,
   bgmEnabled: true,
 };
 

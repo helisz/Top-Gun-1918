@@ -4,6 +4,7 @@ import { createCrispText, setupLogicalCamera, toLogicalPoint } from '../config/r
 import { audioManager } from '../core/AudioManager';
 import { activeRun } from '../core/RunState';
 import type { MiniGameKind } from '../debug/DevMenu';
+import { createBrassButton, createBrassPanel } from '../ui/VintageUi';
 import { TEXTURES } from '../visuals/TextureFactory';
 
 export interface MiniGameLaunchData {
@@ -66,7 +67,15 @@ export class MiniGameScene extends Phaser.Scene {
 
   public create(): void {
     setupLogicalCamera(this.cameras.main, true);
-    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x1b2229);
+    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x161c22);
+
+    // Vintage header bar
+    createBrassPanel(this, GAME_WIDTH / 2, 74, GAME_WIDTH - 24, 96, {
+      fill: 0x1d1914,
+      border: 0xb88b4a,
+      alpha: 0.92,
+      rivets: true,
+    });
 
     const titles: Record<MiniGameKind, string> = {
       takeoff: '战前小游戏 · 跑道起飞',
@@ -74,35 +83,35 @@ export class MiniGameScene extends Phaser.Scene {
       landing: '返航小游戏 · 跑道着陆',
     };
 
-    createCrispText(this, GAME_WIDTH / 2, 56, titles[this.kind], {
-        fontFamily: 'Georgia, serif',
-        fontSize: '26px',
-        fontStyle: 'bold',
-        color: '#f4e4c1',
-      })
-      .setOrigin(0.5);
+    createCrispText(this, GAME_WIDTH / 2 - 36, 54, titles[this.kind], {
+      fontFamily: 'Georgia, serif',
+      fontSize: '23px',
+      fontStyle: 'bold',
+      color: '#f4e4c1',
+      stroke: '#18120c',
+      strokeThickness: 4,
+    }).setOrigin(0.5);
 
-    // Always-visible top-right SKIP button
-    const skipBtn = this.add
-      .rectangle(GAME_WIDTH - 56, 36, 84, 38, 0x3b352e)
-      .setStrokeStyle(1.5, 0xd4a359)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(50);
-    createCrispText(this, GAME_WIDTH - 56, 36, '跳过 ⏭', { fontSize: '14px', color: '#ffd166' })
-      .setOrigin(0.5)
-      .setDepth(51);
-    skipBtn.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
-      ev.stopPropagation();
-      this.exitToNext();
-    });
+    // Always-visible top-right brass SKIP button
+    const skipBtn = createBrassButton(
+      this,
+      GAME_WIDTH - 64,
+      54,
+      86,
+      36,
+      '跳过 ⏭',
+      'brass',
+      () => this.exitToNext(),
+      '13px'
+    );
+    skipBtn.container.setDepth(50);
 
-    this.statusText = createCrispText(this, GAME_WIDTH / 2, 110, '', {
-        fontFamily: 'sans-serif',
-        fontSize: '15px',
-        color: '#ffd166',
-        align: 'center',
-      })
-      .setOrigin(0.5);
+    this.statusText = createCrispText(this, GAME_WIDTH / 2, 98, '', {
+      fontFamily: 'sans-serif',
+      fontSize: '14px',
+      color: '#ffd166',
+      align: 'center',
+    }).setOrigin(0.5);
 
     if (this.kind === 'takeoff') {
       this.setupTakeoff();
@@ -112,31 +121,46 @@ export class MiniGameScene extends Phaser.Scene {
       this.setupLanding();
     }
 
-    // Retry overlay (shown on failure)
+    // Vintage Brass Retry overlay (shown on failure)
     this.retryGroup = this.add.container(0, 0).setDepth(60).setVisible(false);
-    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.72).setInteractive();
-    const failTitle = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 50, '操作失误！可重来或跳过', {
-        fontFamily: 'sans-serif',
-        fontSize: '24px',
-        fontStyle: 'bold',
-        color: '#ff6b6b',
-      })
-      .setOrigin(0.5);
-    const retryBtn = this.add
-      .rectangle(GAME_WIDTH / 2 - 90, GAME_HEIGHT / 2 + 30, 150, 52, 0xb84a27)
-      .setStrokeStyle(2, 0xf4e4c1)
-      .setInteractive({ useHandCursor: true });
-    const retryTxt = createCrispText(this, GAME_WIDTH / 2 - 90, GAME_HEIGHT / 2 + 30, '重来 RETRY', { fontSize: '16px', fontStyle: 'bold', color: '#fff' }).setOrigin(0.5);
-    retryBtn.on('pointerdown', () => this.scene.restart({ kind: this.kind, nextScene: this.nextScene }));
+    const dim = this.add
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0b0907, 0.78)
+      .setInteractive();
+    const card = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 390, 200, {
+      fill: 0x1e1914,
+      border: 0xd4a359,
+      alpha: 0.98,
+    });
+    const failTitle = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 42, '操作失误 · 可无限重来或跳过', {
+      fontFamily: 'Georgia, serif',
+      fontSize: '21px',
+      fontStyle: 'bold',
+      color: '#ff8a8a',
+    }).setOrigin(0.5);
+    const retryBtn = createBrassButton(
+      this,
+      GAME_WIDTH / 2 - 88,
+      GAME_HEIGHT / 2 + 32,
+      154,
+      50,
+      '重来 RETRY',
+      'crimson',
+      () => this.scene.restart({ kind: this.kind, nextScene: this.nextScene }),
+      '15px'
+    );
+    const skipBtn2 = createBrassButton(
+      this,
+      GAME_WIDTH / 2 + 88,
+      GAME_HEIGHT / 2 + 32,
+      154,
+      50,
+      '跳过 SKIP',
+      'slate',
+      () => this.exitToNext(),
+      '15px'
+    );
 
-    const skipBtn2 = this.add
-      .rectangle(GAME_WIDTH / 2 + 90, GAME_HEIGHT / 2 + 30, 150, 52, 0x3b424d)
-      .setStrokeStyle(2, 0xb8ad98)
-      .setInteractive({ useHandCursor: true });
-    const skipTxt2 = createCrispText(this, GAME_WIDTH / 2 + 90, GAME_HEIGHT / 2 + 30, '跳过 SKIP', { fontSize: '16px', color: '#f4e4c1' }).setOrigin(0.5);
-    skipBtn2.on('pointerdown', () => this.exitToNext());
-
-    this.retryGroup.add([dim, failTitle, retryBtn, retryTxt, skipBtn2, skipTxt2]);
+    this.retryGroup.add([dim, card, failTitle, retryBtn.container, skipBtn2.container]);
   }
 
   private setupTakeoff(): void {

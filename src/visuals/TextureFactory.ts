@@ -24,6 +24,7 @@ export const TEXTURES = {
   RESCUE_PILOT: 'rescue_pilot',
   POWERUP_OVERDRIVE: 'powerup_overdrive',
   POWERUP_REPAIR: 'powerup_repair',
+  POWERUP_WINGMAN: 'powerup_wingman',
   BULLET_PLAYER: 'bullet_player',
   BULLET_ENEMY: 'bullet_enemy',
   BULLET_SNIPER: 'bullet_sniper',
@@ -485,6 +486,18 @@ export function generateProceduralTextures(scene: Phaser.Scene): void {
     g.fillRect(13, 7, 6, 18);
     g.fillRect(7, 13, 18, 6);
     gen(g, TEXTURES.POWERUP_REPAIR, 32, 32);
+  }
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0x2d6a9f, 1);
+    g.fillRoundedRect(2, 2, 28, 28, 6);
+    g.lineStyle(2, 0xffd166, 1);
+    g.strokeRoundedRect(2, 2, 28, 28, 6);
+    // Twin chevron wings
+    g.fillStyle(0xfff4d4, 1);
+    g.fillTriangle(11, 8, 6, 22, 14, 18);
+    g.fillTriangle(21, 8, 26, 22, 18, 18);
+    gen(g, TEXTURES.POWERUP_WINGMAN, 32, 32);
   }
 
   // 22. Remaining 7 Biome Terrain Tiles (256x256 seamless-ish patterns)
