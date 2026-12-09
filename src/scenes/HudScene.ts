@@ -38,6 +38,7 @@ export interface MerchantSnapshot {
   hpRatio?: number;
   bombs?: number;
   shields?: number;
+  overdriveBought?: boolean;
 }
 
 export interface VictorySnapshot {
@@ -207,7 +208,10 @@ export class HudScene extends Phaser.Scene {
       44,
       '❚❚',
       'dark',
-      () => this.game.events.emit('game:togglePause'),
+      () => {
+        if (this.failOverlay?.visible || this.merchantOverlay?.visible || this.victoryOverlay?.visible) return;
+        this.game.events.emit('game:togglePause');
+      },
       '15px'
     );
 
@@ -220,8 +224,8 @@ export class HudScene extends Phaser.Scene {
       strokeThickness: 4,
     }).setOrigin(1, 0);
 
-    // Ribbon-backed Announcement Banner (for pickups / formation clear)
-    this.bannerGroup = this.add.container(GAME_WIDTH / 2, 232).setAlpha(0);
+    // Ribbon-backed Announcement Banner (for pickups / formation clear / merchant purchase toasts)
+    this.bannerGroup = this.add.container(GAME_WIDTH / 2, 232).setDepth(80).setAlpha(0);
     const bannerBg = this.add.graphics();
     bannerBg.fillStyle(0x16120e, 0.84);
     bannerBg.fillRoundedRect(-210, -21, 420, 42, 8);
@@ -384,6 +388,7 @@ export class HudScene extends Phaser.Scene {
 
     const sHit = this.add.circle(0, 0, 40, 0x000000, 0).setInteractive({ useHandCursor: true });
     sHit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+      if (this.isAnyOverlayVisible()) return;
       ev.stopPropagation();
       this.game.events.emit('game:useShield');
     });
@@ -429,6 +434,7 @@ export class HudScene extends Phaser.Scene {
 
     const bHit = this.add.circle(0, 0, 40, 0x000000, 0).setInteractive({ useHandCursor: true });
     bHit.on('pointerdown', (_p: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
+      if (this.isAnyOverlayVisible()) return;
       ev.stopPropagation();
       this.game.events.emit('game:useBomb');
     });
@@ -459,9 +465,18 @@ export class HudScene extends Phaser.Scene {
     this.slowMoHintPill.setPosition(GAME_WIDTH / 2, bottomY);
   }
 
+  private isAnyOverlayVisible(): boolean {
+    return Boolean(
+      this.pauseOverlay?.visible ||
+        this.failOverlay?.visible ||
+        this.merchantOverlay?.visible ||
+        this.victoryOverlay?.visible
+    );
+  }
+
   private buildPauseOverlay(): void {
-    this.pauseOverlay = this.add.container(0, 0).setVisible(false);
-    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0d0b09, 0.74).setInteractive();
+    this.pauseOverlay = this.add.container(0, 0).setDepth(60).setVisible(false);
+    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0d0b09, 0.74);
     const panel = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 348, 356, { fill: 0x201c18, border: 0xd4a359 });
     const title = createCrispText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 122, 'PAUSED', {
       fontFamily: 'Georgia, serif',
@@ -520,8 +535,8 @@ export class HudScene extends Phaser.Scene {
   }
 
   private buildFailOverlay(): void {
-    this.failOverlay = this.add.container(0, 0).setVisible(false);
-    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x160a0a, 0.84).setInteractive();
+    this.failOverlay = this.add.container(0, 0).setDepth(60).setVisible(false);
+    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x160a0a, 0.84);
     const panel = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 4, 410, 404, {
       fill: 0x241917,
       border: 0xd96b52,
@@ -585,8 +600,8 @@ export class HudScene extends Phaser.Scene {
   }
 
   private buildMerchantOverlay(): void {
-    this.merchantOverlay = this.add.container(0, 0).setVisible(false);
-    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x14120e, 0.86).setInteractive();
+    this.merchantOverlay = this.add.container(0, 0).setDepth(60).setVisible(false);
+    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x14120e, 0.86);
     const card = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 464, 570, {
       fill: 0x241f19,
       border: 0xffb703,
@@ -650,8 +665,8 @@ export class HudScene extends Phaser.Scene {
   }
 
   private buildVictoryOverlay(): void {
-    this.victoryOverlay = this.add.container(0, 0).setVisible(false);
-    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0d1812, 0.86).setInteractive();
+    this.victoryOverlay = this.add.container(0, 0).setDepth(60).setVisible(false);
+    const dim = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0d1812, 0.86);
     const card = createBrassPanel(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 456, 520, {
       fill: 0x1b2922,
       border: 0x74c69d,
@@ -877,8 +892,13 @@ export class HudScene extends Phaser.Scene {
         row.handle.label.setText(`高爆航弹 +1 (当前×${bombs})  —  ★ ${row.cost}`);
         row.handle.container.setAlpha(canAfford ? 1.0 : 0.42);
       } else {
-        row.handle.label.setText(`${row.baseLabel}  —  ★ ${row.cost}`);
-        row.handle.container.setAlpha(canAfford ? 1.0 : 0.42);
+        if (payload.overdriveBought) {
+          row.handle.label.setText('Boss战过载弹药 (开局 8s)  —  已装备 ✓');
+          row.handle.container.setAlpha(0.42);
+        } else {
+          row.handle.label.setText(`${row.baseLabel}  —  ★ ${row.cost}`);
+          row.handle.container.setAlpha(canAfford ? 1.0 : 0.42);
+        }
       }
     }
 

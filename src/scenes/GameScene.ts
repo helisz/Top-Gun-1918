@@ -183,6 +183,8 @@ export class GameScene extends Phaser.Scene {
     const save = saveManager.get();
     const planeDef = PLANE_DEFS.find((p) => p.id === save.selectedPlane) ?? PLANE_DEFS[0];
     this.player.applyLoadout(save.upgrades, planeDef, save.aceCards.equipped);
+    this.player.bombs += activeRun.bonusBombs;
+    this.player.shieldCharges += activeRun.bonusShields;
 
     // Assign camera isolation once at creation (zero runtime overhead)
     this.worldCam.ignore(this.player.rig.body);
@@ -494,6 +496,7 @@ export class GameScene extends Phaser.Scene {
       hpRatio: this.player.hp / Math.max(1, this.player.maxHp),
       bombs: this.player.bombs,
       shields: this.player.shieldCharges,
+      overdriveBought: activeRun.openingOverdrive,
     });
   }
 
@@ -525,9 +528,13 @@ export class GameScene extends Phaser.Scene {
     if (payload.id === 'repair' && this.player.hp >= this.player.maxHp) {
       return;
     }
+    if (payload.id === 'overdrive' && activeRun.openingOverdrive) {
+      return;
+    }
     const totalAvail = saveManager.get().stars + activeRun.starsCollected;
     if (totalAvail < payload.cost) {
       audioManager.playPlayerHurt();
+      this.game.events.emit('hud:banner', '星星不足！无法购买');
       return;
     }
     // Spend from run stars first, then bank
@@ -543,13 +550,19 @@ export class GameScene extends Phaser.Scene {
     if (payload.id === 'repair') {
       activeRun.carryHpRatio = 1.0;
       this.player.hp = this.player.maxHp;
+      this.game.events.emit('hud:banner', '已购入：紧急满血维修 ✓');
     } else if (payload.id === 'shield') {
+      activeRun.bonusShields++;
       this.player.shieldCharges++;
       activeRun.openingShield = true;
+      this.game.events.emit('hud:banner', `已购入：偏转护盾 +1 (现有×${this.player.shieldCharges})`);
     } else if (payload.id === 'bomb') {
+      activeRun.bonusBombs++;
       this.player.bombs++;
+      this.game.events.emit('hud:banner', `已购入：高爆航弹 +1 (现有×${this.player.bombs})`);
     } else if (payload.id === 'overdrive') {
       activeRun.openingOverdrive = true;
+      this.game.events.emit('hud:banner', '已购入：Boss战开局过载弹药 ✓');
     }
 
     this.emitHud();

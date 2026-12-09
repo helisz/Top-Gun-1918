@@ -15,6 +15,8 @@ export interface RunState {
   carryHpRatio: number;
   openingShield: boolean;
   openingOverdrive: boolean;
+  bonusBombs: number;
+  bonusShields: number;
   bonusStarMult: number;
   /** Maps transition key ('before_1', 'before_3', 'after_5') -> MiniGameKind (1~2 random per run) */
   scheduledMiniGames: Partial<Record<'before_1' | 'before_3' | 'after_5', MiniGameKind>>;
@@ -50,6 +52,8 @@ export function createRunState(stageId: number, difficulty: DifficultyId): RunSt
     carryHpRatio: 1.0,
     openingShield: false,
     openingOverdrive: false,
+    bonusBombs: 0,
+    bonusShields: 0,
     bonusStarMult: 1.0,
     scheduledMiniGames: scheduled,
   };
