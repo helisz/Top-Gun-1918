@@ -49,6 +49,7 @@ export class EntityVisualRig {
   private bodyBaseScale = 1;
   private shadowBaseScale = 1;
   private propBaseScale = 1;
+  private scaleMult = 1;
 
   private hitFlashTimer = 0;
   private isFlashing = false;
@@ -102,19 +103,24 @@ export class EntityVisualRig {
     return this.stateLabel;
   }
 
+  public setScaleMult(mult: number): void {
+    this.scaleMult = mult;
+    this.body.setScale(this.bodyBaseScale * this.scaleMult);
+  }
+
   public setTexture(key: string): void {
     this.bodyBaseScale = getTextureBaseScale(this.sceneRef, key);
     if (this.body.texture.key !== key) {
       this.body.setTexture(key);
     }
-    this.body.setScale(this.bodyBaseScale);
+    this.body.setScale(this.bodyBaseScale * this.scaleMult);
   }
 
   /** Smooth procedural banking (wing foreshortening + roll tilt) for airborne enemies. */
   public setBankVisual(vx: number): void {
     const compress = 1 - Math.min(0.24, Math.abs(vx) / 560);
     const tiltRad = Phaser.Math.Clamp(-vx * 0.0011, -0.22, 0.22);
-    this.body.setScale(this.bodyBaseScale * compress, this.bodyBaseScale);
+    this.body.setScale(this.bodyBaseScale * this.scaleMult * compress, this.bodyBaseScale * this.scaleMult);
     this.body.setRotation(tiltRad);
     if (this.shadow) {
       this.shadow.setRotation(tiltRad);
@@ -130,7 +136,7 @@ export class EntityVisualRig {
         Math.round(rx + this.shadowOffset.x * altitudeScale),
         Math.round(ry + this.shadowOffset.y * altitudeScale)
       );
-      this.shadow.setScale((0.75 + 0.15 * (2 - altitudeScale)) * this.shadowBaseScale);
+      this.shadow.setScale((0.75 + 0.15 * (2 - altitudeScale)) * this.shadowBaseScale * this.scaleMult);
     }
     if (this.propeller) {
       this.propeller.setPosition(Math.round(rx + this.propellerOffset.x), Math.round(ry + this.propellerOffset.y));

@@ -23,7 +23,14 @@ import { Enemy, EnemyArchetype, FlightPattern } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { enterSceneFade, transitionToScene } from '../ui/SceneTransition';
 import { HD2D_POSTFX_KEY, Hd2dWorldPostFx } from '../visuals/Hd2dPostFx';
-import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
+import { CLOUD_TEXTURE_KEYS, getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
+
+interface CombatCloud {
+  sprite: Phaser.GameObjects.Image;
+  speedMult: number;
+  halfW: number;
+  halfH: number;
+}
 
 interface AmbientMote {
   x: number;
@@ -56,7 +63,7 @@ export class GameScene extends Phaser.Scene {
   private actionCam!: Phaser.Cameras.Scene2D.Camera;
 
   private terrain!: Phaser.GameObjects.TileSprite;
-  private clouds: Phaser.GameObjects.Image[] = [];
+  private clouds: CombatCloud[] = [];
   private searchlightGfx!: Phaser.GameObjects.Graphics;
   private ambientMotes: AmbientMote[] = [];
 
@@ -89,6 +96,8 @@ export class GameScene extends Phaser.Scene {
   private combo = 0;
   private paused = false;
   private merchantActive = false;
+  private merchantUnlocked = false;
+  private bossSummonTimer = 7.5;
   private phaseTransitioning = false;
   private hitstopTimer = 0;
 
@@ -179,16 +188,33 @@ export class GameScene extends Phaser.Scene {
     this.syncHd2dPipeline();
 
     this.clouds = [];
-    const cloudBase = getTextureBaseScale(this, TEXTURES.CLOUD);
-    for (let i = 0; i < 4; i++) {
+    const availClouds = CLOUD_TEXTURE_KEYS.filter((k) => this.textures.exists(k));
+    const cloudPool = availClouds.length > 0 ? availClouds : [TEXTURES.CLOUD];
+    const combatCloudSpecs: Array<{ speedMult: number; scale: number; alpha: number; yBand: number }> = [
+      { speedMult: 1.05, scale: 1.05, alpha: 0.24, yBand: 70 },
+      { speedMult: 1.25, scale: 1.15, alpha: 0.36, yBand: 280 },
+      { speedMult: 1.4, scale: 1.08, alpha: 0.44, yBand: 500 },
+      { speedMult: 1.18, scale: 1.18, alpha: 0.3, yBand: 720 },
+      { speedMult: 1.5, scale: 1.0, alpha: 0.5, yBand: 910 },
+    ];
+    combatCloudSpecs.forEach((spec, idx) => {
+      const key = cloudPool[(idx + Math.floor(Math.random() * cloudPool.length)) % cloudPool.length];
+      const base = getTextureBaseScale(this, key);
       const c = this.add
-        .image(Math.random() * GAME_WIDTH, (GAME_HEIGHT / 4) * i, TEXTURES.CLOUD)
+        .image(GAME_WIDTH / 2, spec.yBand, key)
         .setDepth(DEPTH.LOW_CLOUDS)
-        .setAlpha(0.42)
-        .setScale((1.4 + Math.random() * 0.9) * cloudBase);
-      this.clouds.push(c);
+        .setAlpha(spec.alpha)
+        .setScale(spec.scale * base);
       this.actionCam.ignore(c);
-    }
+      const entry: CombatCloud = {
+        sprite: c,
+        speedMult: spec.speedMult,
+        halfW: Math.max(58, c.displayWidth * 0.44),
+        halfH: Math.max(38, c.displayHeight * 0.44),
+      };
+      this.placeCombatCloudNonOverlapping(entry, spec.yBand);
+      this.clouds.push(entry);
+    });
 
     this.searchlightGfx = this.add.graphics().setDepth(DEPTH.LIGHT_RAYS);
     this.actionCam.ignore(this.searchlightGfx);
@@ -500,12 +526,16 @@ export class GameScene extends Phaser.Scene {
     this.totalWavesInPhase =
       phaseCfg.kind === 'combat'
         ? Math.max(1, Math.round(phaseCfg.totalWaves * diff.enemyCountMult))
-        : phaseCfg.totalWaves;
+        : phaseCfg.kind === 'merchant'
+          ? 3 + Math.floor(Math.random() * 3) // Phase 4: defeat 3~5 elite squadrons to unlock Merchant
+          : phaseCfg.totalWaves;
     this.waveTimer = 1.1;
     this.rescueSpawnedInPhase = false;
     this.formationRemaining.clear();
     this.phaseTransitioning = false;
     this.merchantActive = false;
+    this.merchantUnlocked = false;
+    this.bossSummonTimer = 7.5;
     this.volcanoRockTimer = 2.4;
     this.magmaRock.active = false;
 
@@ -523,7 +553,10 @@ export class GameScene extends Phaser.Scene {
         : phaseCfg.kind === 'bonus_supply'
           ? L(`${phaseTitle} · Intercept all supply waves`, `${phaseTitle} · 拦截全部补给编队`)
           : phaseCfg.kind === 'merchant'
-            ? L(`${phaseTitle} · Restock & repair`, `${phaseTitle} · 休整补给`)
+            ? L(
+                `${phaseTitle} · Defeat ${this.totalWavesInPhase} elite squadrons to unlock shop`,
+                `${phaseTitle} · 击败 ${this.totalWavesInPhase} 批精英机群解锁黑市商人`
+              )
             : L(
                 `${phaseTitle} · Clear all ${this.totalWavesInPhase} waves (${diffLabel})`,
                 `${phaseTitle} · 歼灭全部 ${this.totalWavesInPhase} 波敌军 (${diffLabel})`
@@ -547,12 +580,7 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
-    if (phaseCfg.kind === 'merchant') {
-      this.merchantActive = true;
-      this.time.delayedCall(400, () => {
-        this.emitMerchantState();
-      });
-    } else if (phaseCfg.kind === 'boss') {
+    if (phaseCfg.kind === 'boss') {
       const diff = DIFFICULTY_MULT[activeRun.difficulty];
       const stageScale = 1 + (this.stageDef.id - 1) * 0.22;
       const bossTint = Phaser.Display.Color.HexStringToColor(this.stageDef.accentHex).color;
@@ -1087,13 +1115,14 @@ export class GameScene extends Phaser.Scene {
     hpMult: number,
     bulletSpeedMult: number,
     flightPattern: FlightPattern = 'sine',
-    flightPhase = 0
+    flightPhase = 0,
+    isElite = false
   ): void {
     const cx =
       flightPattern === 'sweep_r' || flightPattern === 'sweep_l'
         ? Phaser.Math.Clamp(x, -40, GAME_WIDTH + 40)
         : Phaser.Math.Clamp(x, 42, GAME_WIDTH - 42);
-    if (this.pools.spawnEnemy(type, cx, y, fid, hpMult, bulletSpeedMult, flightPattern, flightPhase)) {
+    if (this.pools.spawnEnemy(type, cx, y, fid, hpMult, bulletSpeedMult, flightPattern, flightPhase, isElite)) {
       activeRun.enemiesSpawned++;
     }
   }
@@ -1208,9 +1237,85 @@ export class GameScene extends Phaser.Scene {
 
   private updatePhaseWaves(dtSec: number): void {
     const phaseCfg = this.stageDef.phases[activeRun.currentPhase - 1];
-    if (!phaseCfg || phaseCfg.kind === 'merchant' || phaseCfg.kind === 'boss') return;
+    if (!phaseCfg) return;
 
     const diff = DIFFICULTY_MULT[activeRun.difficulty];
+
+    // Phase 5 Boss: periodically summon 2~3 escort fighters from the top flanks
+    if (phaseCfg.kind === 'boss') {
+      if (this.boss.active && this.player.alive) {
+        this.bossSummonTimer -= dtSec;
+        if (this.bossSummonTimer <= 0) {
+          this.bossSummonTimer = this.boss.hullExposed ? 7.2 : 9.2;
+          const activeEscorts = this.pools.enemies.filter((e) => e.active).length;
+          if (activeEscorts < 5) {
+            const count = 2 + (Math.random() < 0.45 ? 1 : 0);
+            const fid = this.nextFormationId++;
+            this.formationRemaining.set(fid, count);
+            for (let i = 0; i < count; i++) {
+              const fromLeft = i % 2 === 0;
+              const sx = fromLeft ? 74 + i * 32 : GAME_WIDTH - 74 - i * 32;
+              const sy = -36 - i * 44;
+              const arch: EnemyArchetype = i === 0 && Math.random() < 0.4 ? 'albatros' : 'fokker';
+              this.spawnEnemyTracked(
+                arch,
+                sx,
+                sy,
+                fid,
+                diff.hpMult * 0.9,
+                diff.bulletSpeedMult,
+                fromLeft ? 'sweep_r' : 'sweep_l',
+                i * 0.4
+              );
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    // Phase 4: Must defeat 3~5 Elite squadrons (1~3 enlarged 300% HP elites per wave) before Merchant unlocks!
+    if (phaseCfg.kind === 'merchant') {
+      if (this.merchantUnlocked) return;
+      if (this.wavesSpawned < this.totalWavesInPhase) {
+        this.waveTimer -= dtSec;
+        if (this.waveTimer <= 0) {
+          this.wavesSpawned++;
+          const eliteCount = 1 + Math.floor(Math.random() * 3); // 1~3 elites per squadron
+          const fid = this.nextFormationId++;
+          this.formationRemaining.set(fid, eliteCount);
+          const span = Math.min(320, (eliteCount - 1) * 145);
+          const startX = GAME_WIDTH / 2 - span / 2;
+          for (let i = 0; i < eliteCount; i++) {
+            const ex = eliteCount === 1 ? 120 + Math.random() * (GAME_WIDTH - 240) : startX + (span * i) / (eliteCount - 1);
+            const ey = -48 - (i % 2) * 34;
+            const arch: EnemyArchetype = Math.random() < 0.5 ? 'albatros' : 'fokker';
+            const pattern: FlightPattern = eliteCount === 1 ? 'sine' : i === 0 ? 'sweep_r' : i === 2 ? 'sweep_l' : 'converge';
+            this.spawnEnemyTracked(arch, ex, ey, fid, diff.hpMult, diff.bulletSpeedMult, pattern, i * 0.6, true);
+          }
+          this.waveTimer = 4.2;
+          this.emitHud();
+        }
+      } else {
+        const anyActive = this.pools.enemies.some((e) => e.active);
+        if (!anyActive) {
+          this.merchantUnlocked = true;
+          this.merchantActive = true;
+          audioManager.playSkill();
+          this.game.events.emit(
+            'hud:banner',
+            L('ELITE GUARD CLEARED! Field Merchant arrived!', '精英护卫全灭！战地黑市商人抵达！')
+          );
+          this.time.delayedCall(650, () => {
+            if (this.sys?.isActive()) {
+              this.emitMerchantState();
+            }
+          });
+        }
+      }
+      return;
+    }
+
     const isPhase3 = activeRun.currentPhase >= 3;
 
     // Spawn 1 rescue pilot mid-way through Phase 1 or Phase 3
@@ -1265,7 +1370,9 @@ export class GameScene extends Phaser.Scene {
     hpMult: number,
     spdMult: number
   ): void {
-    const extra = isPhase3 ? 1 : 0;
+    // Progressive enemy count escalation: later phases & later waves bring noticeably larger formations
+    const lateWaveBonus = w >= Math.floor(this.totalWavesInPhase * 0.6) ? 1 : 0;
+    const extra = (isPhase3 ? 2 : 0) + lateWaveBonus;
     const mod = w % 4;
 
     if (biome === 'wetland') {
@@ -1617,6 +1724,28 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private placeCombatCloudNonOverlapping(target: CombatCloud, startY: number): void {
+    let bestX = 50 + Math.random() * (GAME_WIDTH - 100);
+    let bestY = startY;
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const candX = 40 + Math.random() * (GAME_WIDTH - 80);
+      const candY = startY - Math.floor(attempt / 6) * 95;
+      const overlaps = this.clouds.some((other) => {
+        if (other === target) return false;
+        const minDx = target.halfW + other.halfW + 14;
+        const minDy = target.halfH + other.halfH + 14;
+        return Math.abs(candX - other.sprite.x) < minDx && Math.abs(candY - other.sprite.y) < minDy;
+      });
+      if (!overlaps) {
+        bestX = candX;
+        bestY = candY;
+        break;
+      }
+      bestY = candY;
+    }
+    target.sprite.setPosition(bestX, bestY);
+  }
+
   public update(_time: number, rawDeltaMs: number): void {
     const rawDtSec = Math.min(rawDeltaMs / 1000, 0.05);
     const frozen = this.paused || this.merchantActive;
@@ -1662,10 +1791,9 @@ export class GameScene extends Phaser.Scene {
       this.hd2dPipeline.scrollY = this.worldScrollUv;
     }
     for (const c of this.clouds) {
-      c.y += this.terrainScrollSpeed * 1.35 * dtSec;
-      if (c.y > GAME_HEIGHT + 90) {
-        c.y = -90;
-        c.x = Math.random() * GAME_WIDTH;
+      c.sprite.y += this.terrainScrollSpeed * c.speedMult * dtSec;
+      if (c.sprite.y > GAME_HEIGHT + c.halfH + 60) {
+        this.placeCombatCloudNonOverlapping(c, -(c.halfH + 55));
       }
     }
 

@@ -50,8 +50,20 @@ export const TEXTURES = {
   PARTICLE_GLOW: 'particle_glow',
   CRATER: 'crater',
   CLOUD: 'cloud',
+  CLOUD_2: 'cloud_2',
+  CLOUD_3: 'cloud_3',
+  CLOUD_4: 'cloud_4',
+  CLOUD_5: 'cloud_5',
   TERRAIN_TILE: 'terrain_wetland',
 } as const;
+
+export const CLOUD_TEXTURE_KEYS: readonly string[] = [
+  TEXTURES.CLOUD,
+  TEXTURES.CLOUD_2,
+  TEXTURES.CLOUD_3,
+  TEXTURES.CLOUD_4,
+  TEXTURES.CLOUD_5,
+];
 
 /** Logical gameplay display sizes (px) used to auto-fit 4x HD external PNG overrides cleanly. */
 export const TEXTURE_LOGICAL_SIZE: Record<string, [number, number]> = {
@@ -98,12 +110,16 @@ export const TEXTURE_LOGICAL_SIZE: Record<string, [number, number]> = {
   bullet_player: [8, 16],
   bullet_enemy: [16, 16],
   bullet_sniper: [12, 20],
-  star: [24, 24],
+  star: [12, 12],
   particle_spark: [16, 16],
   particle_smoke: [24, 24],
   particle_glow: [24, 24],
   crater: [48, 48],
-  cloud: [128, 84],
+  cloud: [148, 96],
+  cloud_2: [240, 150],
+  cloud_3: [236, 158],
+  cloud_4: [228, 160],
+  cloud_5: [244, 156],
 };
 
 /**

@@ -7,11 +7,13 @@ import { saveManager } from '../core/SaveManager';
 import { devMenu } from '../debug/DevMenu';
 import { enterSceneFade, transitionToScene } from '../ui/SceneTransition';
 import { createBrassButton, createBrassPanel, createBrassPill } from '../ui/VintageUi';
-import { getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
+import { CLOUD_TEXTURE_KEYS, getTextureBaseScale, TEXTURES } from '../visuals/TextureFactory';
 
 interface ParallaxCloud {
   sprite: Phaser.GameObjects.Image;
   speed: number;
+  halfW: number;
+  halfH: number;
 }
 
 interface FlybyUnit {
@@ -57,28 +59,36 @@ export class MenuScene extends Phaser.Scene {
       .setTint(tileScale < 1 ? 0xd9d2c5 : 0x9a8f7a)
       .setDepth(0);
 
-    // 3-Layer Parallax Clouds (Far slow clouds -> Mid clouds -> Fast translucent foreground wisps)
+    // 3-Layer Non-Overlapping Parallax Clouds (5 organic Ghibli shapes, varied fixed alphas)
     this.parallaxClouds = [];
-    const cloudBase = getTextureBaseScale(this, TEXTURES.CLOUD);
-    const cloudLayers: Array<{ count: number; speed: number; minS: number; maxS: number; alpha: number; depth: number }> = [
-      { count: 4, speed: 36, minS: 1.0, maxS: 1.4, alpha: 0.36, depth: 2 },
-      { count: 4, speed: 74, minS: 1.45, maxS: 2.0, alpha: 0.56, depth: 5 },
-      { count: 3, speed: 128, minS: 1.9, maxS: 2.5, alpha: 0.24, depth: 18 },
+    const availClouds = CLOUD_TEXTURE_KEYS.filter((k) => this.textures.exists(k));
+    const cloudPool = availClouds.length > 0 ? availClouds : [TEXTURES.CLOUD];
+    const cloudSlots: Array<{ speed: number; scale: number; alpha: number; depth: number; yBand: number }> = [
+      { speed: 34, scale: 1.05, alpha: 0.28, depth: 2, yBand: 80 },
+      { speed: 38, scale: 1.15, alpha: 0.34, depth: 2, yBand: 420 },
+      { speed: 42, scale: 1.0, alpha: 0.3, depth: 2, yBand: 760 },
+      { speed: 68, scale: 1.18, alpha: 0.48, depth: 5, yBand: 230 },
+      { speed: 76, scale: 1.12, alpha: 0.56, depth: 5, yBand: 590 },
+      { speed: 118, scale: 1.24, alpha: 0.22, depth: 18, yBand: 910 },
     ];
-    for (const layer of cloudLayers) {
-      for (let i = 0; i < layer.count; i++) {
-        const c = this.add
-          .image(
-            Math.random() * GAME_WIDTH,
-            (GAME_HEIGHT / layer.count) * i + Math.random() * 90,
-            TEXTURES.CLOUD
-          )
-          .setScale((layer.minS + Math.random() * (layer.maxS - layer.minS)) * cloudBase)
-          .setAlpha(layer.alpha)
-          .setDepth(layer.depth);
-        this.parallaxClouds.push({ sprite: c, speed: layer.speed });
-      }
-    }
+    cloudSlots.forEach((slot, idx) => {
+      const key = cloudPool[(idx + Math.floor(Math.random() * cloudPool.length)) % cloudPool.length];
+      const base = getTextureBaseScale(this, key);
+      const s = slot.scale * base;
+      const c = this.add
+        .image(GAME_WIDTH / 2, slot.yBand, key)
+        .setScale(s)
+        .setAlpha(slot.alpha)
+        .setDepth(slot.depth);
+      const entry: ParallaxCloud = {
+        sprite: c,
+        speed: slot.speed,
+        halfW: Math.max(60, c.displayWidth * 0.44),
+        halfH: Math.max(40, c.displayHeight * 0.44),
+      };
+      this.placeCloudNonOverlapping(entry, slot.yBand);
+      this.parallaxClouds.push(entry);
+    });
 
     // Live Aerial Flyby Parade (2-3 aircraft cruising simultaneously: Allies, Axis Enemies & Boss Airships)
     this.flybyUnits = [];
@@ -388,16 +398,37 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
+  private placeCloudNonOverlapping(target: ParallaxCloud, startY: number): void {
+    let bestX = 60 + Math.random() * (GAME_WIDTH - 120);
+    let bestY = startY;
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const candX = 40 + Math.random() * (GAME_WIDTH - 80);
+      const candY = startY - Math.floor(attempt / 6) * 95;
+      const overlaps = this.parallaxClouds.some((other) => {
+        if (other === target) return false;
+        const minDx = target.halfW + other.halfW + 14;
+        const minDy = target.halfH + other.halfH + 14;
+        return Math.abs(candX - other.sprite.x) < minDx && Math.abs(candY - other.sprite.y) < minDy;
+      });
+      if (!overlaps) {
+        bestX = candX;
+        bestY = candY;
+        break;
+      }
+      bestY = candY;
+    }
+    target.sprite.setPosition(bestX, bestY);
+  }
+
   public update(_time: number, delta: number): void {
     const dtSec = Math.min(delta / 1000, 0.05);
     this.bgTile.tilePositionY -= dtSec * 44;
 
-    // 3-layer parallax cloud scrolling
+    // 3-layer non-overlapping parallax cloud scrolling
     for (const c of this.parallaxClouds) {
       c.sprite.y += dtSec * c.speed;
-      if (c.sprite.y > GAME_HEIGHT + 120) {
-        c.sprite.y = -120;
-        c.sprite.x = Math.random() * GAME_WIDTH;
+      if (c.sprite.y > GAME_HEIGHT + c.halfH + 60) {
+        this.placeCloudNonOverlapping(c, -(c.halfH + 50));
       }
     }
 

@@ -138,12 +138,13 @@ export class PoolManager {
     hpMult = 1.0,
     bulletSpeedMult = 1.0,
     flightPattern: FlightPattern = 'sine',
-    flightPhase = 0
+    flightPhase = 0,
+    isElite = false
   ): Enemy | null {
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (!e.active) {
-        e.spawn(archetype, x, y, formationId, hpMult, bulletSpeedMult, flightPattern, flightPhase);
+        e.spawn(archetype, x, y, formationId, hpMult, bulletSpeedMult, flightPattern, flightPhase, isElite);
         return e;
       }
     }

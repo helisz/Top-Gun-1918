@@ -102,7 +102,8 @@ export class Enemy {
     hpMult = 1.0,
     bulletSpeedMult = 1.0,
     flightPattern: FlightPattern = 'sine',
-    flightPhase = 0
+    flightPhase = 0,
+    isElite = false
   ): void {
     this.active = true;
     this.archetype = archetype;
@@ -120,11 +121,15 @@ export class Enemy {
     this.telegraphTimer = 0;
     this.subCycleTimer = 0;
     this.smokeTimer = 0;
+    this.rig.setScaleMult(isElite ? 1.48 : 1.0);
+
+    // Global +30% enemy HP buff across all archetypes
+    const effectiveHpMult = hpMult * 1.3;
 
     if (archetype === 'fokker') {
       this.isGround = false;
       this.heavyArmor = false;
-      this.maxHp = Math.round(28 * hpMult);
+      this.maxHp = Math.round(28 * effectiveHpMult);
       this.hitRadius = 24;
       this.starDrop = 2;
       this.vy = flightPattern === 'snake_s' ? 148 : flightPattern === 'sweep_l' || flightPattern === 'sweep_r' ? 122 : 135;
@@ -136,7 +141,7 @@ export class Enemy {
     } else if (archetype === 'albatros') {
       this.isGround = false;
       this.heavyArmor = false;
-      this.maxHp = Math.round(52 * hpMult);
+      this.maxHp = Math.round(52 * effectiveHpMult);
       this.hitRadius = 26;
       this.starDrop = 4;
       this.vy = 110;
@@ -148,7 +153,7 @@ export class Enemy {
     } else if (archetype === 'flak') {
       this.isGround = true;
       this.heavyArmor = true;
-      this.maxHp = Math.round(110 * hpMult);
+      this.maxHp = Math.round(110 * effectiveHpMult);
       this.hitRadius = 28;
       this.starDrop = 6;
       this.vy = 62;
@@ -160,7 +165,7 @@ export class Enemy {
     } else if (archetype === 'destroyer') {
       this.isGround = true;
       this.heavyArmor = true;
-      this.maxHp = Math.round(150 * hpMult);
+      this.maxHp = Math.round(150 * effectiveHpMult);
       this.hitRadius = 52;
       this.starDrop = 7;
       this.vy = 54;
@@ -172,7 +177,7 @@ export class Enemy {
     } else if (archetype === 'uboot') {
       this.isGround = true;
       this.heavyArmor = false;
-      this.maxHp = Math.round(95 * hpMult);
+      this.maxHp = Math.round(95 * effectiveHpMult);
       this.hitRadius = 44;
       this.starDrop = 8;
       this.vy = 48;
@@ -188,7 +193,7 @@ export class Enemy {
       // City Barrage Balloon (drifting mid-air obstacle)
       this.isGround = false;
       this.heavyArmor = false;
-      this.maxHp = Math.round(65 * hpMult);
+      this.maxHp = Math.round(65 * effectiveHpMult);
       this.hitRadius = 24;
       this.starDrop = 4;
       this.vy = 52;
@@ -201,7 +206,7 @@ export class Enemy {
       // Armored Train Railcar (heavy armor + rotating turret)
       this.isGround = true;
       this.heavyArmor = true;
-      this.maxHp = Math.round(125 * hpMult);
+      this.maxHp = Math.round(125 * effectiveHpMult);
       this.hitRadius = 26;
       this.starDrop = 6;
       this.vy = 76;
@@ -214,7 +219,7 @@ export class Enemy {
       // Bonus Supply Transport Plane
       this.isGround = false;
       this.heavyArmor = false;
-      this.maxHp = Math.round(45 * hpMult);
+      this.maxHp = Math.round(45 * effectiveHpMult);
       this.hitRadius = 30;
       this.starDrop = 10;
       this.vy = 105;
@@ -223,6 +228,13 @@ export class Enemy {
       this.rig.body.setDepth(DEPTH.AIR_ENEMIES);
       this.rig.shadow?.setVisible(true);
       this.rig.turret?.setVisible(false);
+    }
+
+    if (isElite) {
+      this.maxHp = Math.round(this.maxHp * 3.0);
+      this.hitRadius = Math.round(this.hitRadius * 1.35);
+      this.starDrop *= 3;
+      this.vy *= 0.78;
     }
 
     this.hp = this.maxHp;

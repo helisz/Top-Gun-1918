@@ -59,6 +59,10 @@
     "boss_hull_gunboat",
     "boss_hull_twin_zeppelin",
     "boss_hull_furnace",
-    "boss_hull_super_zeppelin"
+    "boss_hull_super_zeppelin",
+    "cloud_2",
+    "cloud_3",
+    "cloud_4",
+    "cloud_5"
   ]
 }

@@ -127,10 +127,10 @@ export function getPhaseTitle(p: StagePhaseConfig): string {
 
 function makeStandard5Phases(bossTitleEn: string, bossTitleZh: string): StagePhaseConfig[] {
   return [
-    { phase: 1, kind: 'combat', titleEn: 'Vanguard Skirmish', titleZh: '前锋遭遇战', totalWaves: 10, durationSec: 38 },
+    { phase: 1, kind: 'combat', titleEn: 'Vanguard Skirmish', titleZh: '前锋遭遇战', totalWaves: 8, durationSec: 34 },
     { phase: 2, kind: 'bonus_supply', titleEn: 'Supply Convoy Bonus', titleZh: '空投补给奖励关', totalWaves: 7, durationSec: 20 },
-    { phase: 3, kind: 'combat', titleEn: 'Deep Line Assault', titleZh: '纵深阵地突破', totalWaves: 12, durationSec: 46 },
-    { phase: 4, kind: 'merchant', titleEn: 'Field Merchant', titleZh: '战地黑市商人', totalWaves: 0, durationSec: 0 },
+    { phase: 3, kind: 'combat', titleEn: 'Deep Line Assault', titleZh: '纵深阵地突破', totalWaves: 14, durationSec: 50 },
+    { phase: 4, kind: 'merchant', titleEn: 'Elite Guard & Merchant', titleZh: '精英护卫与黑市商人', totalWaves: 4, durationSec: 0 },
     { phase: 5, kind: 'boss', titleEn: bossTitleEn, titleZh: bossTitleZh, totalWaves: 1, durationSec: 0 },
   ];
 }
