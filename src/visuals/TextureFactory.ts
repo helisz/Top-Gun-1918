@@ -116,10 +116,10 @@ export const TEXTURE_LOGICAL_SIZE: Record<string, [number, number]> = {
   particle_glow: [24, 24],
   crater: [48, 48],
   cloud: [148, 96],
-  cloud_2: [240, 150],
-  cloud_3: [236, 158],
-  cloud_4: [228, 160],
-  cloud_5: [244, 156],
+  cloud_2: [230, 188],
+  cloud_3: [236, 194],
+  cloud_4: [226, 186],
+  cloud_5: [240, 196],
 };
 
 /**

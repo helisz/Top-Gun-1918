@@ -103,7 +103,8 @@ export class Enemy {
     bulletSpeedMult = 1.0,
     flightPattern: FlightPattern = 'sine',
     flightPhase = 0,
-    isElite = false
+    isElite = false,
+    eliteHpMult = 3.0
   ): void {
     this.active = true;
     this.archetype = archetype;
@@ -231,9 +232,9 @@ export class Enemy {
     }
 
     if (isElite) {
-      this.maxHp = Math.round(this.maxHp * 3.0);
+      this.maxHp = Math.round(this.maxHp * eliteHpMult);
       this.hitRadius = Math.round(this.hitRadius * 1.35);
-      this.starDrop *= 3;
+      this.starDrop *= eliteHpMult >= 5 ? 5 : 3;
       this.vy *= 0.78;
     }
 

@@ -98,6 +98,8 @@ export class GameScene extends Phaser.Scene {
   private merchantActive = false;
   private merchantUnlocked = false;
   private bossSummonTimer = 7.5;
+  private eliteWaveIndices = new Set<number>();
+  private supplyWaveIndices = new Set<number>();
   private phaseTransitioning = false;
   private hitstopTimer = 0;
 
@@ -190,27 +192,38 @@ export class GameScene extends Phaser.Scene {
     this.clouds = [];
     const availClouds = CLOUD_TEXTURE_KEYS.filter((k) => this.textures.exists(k));
     const cloudPool = availClouds.length > 0 ? availClouds : [TEXTURES.CLOUD];
-    const combatCloudSpecs: Array<{ speedMult: number; scale: number; alpha: number; yBand: number }> = [
-      { speedMult: 1.05, scale: 1.05, alpha: 0.24, yBand: 70 },
-      { speedMult: 1.25, scale: 1.15, alpha: 0.36, yBand: 280 },
-      { speedMult: 1.4, scale: 1.08, alpha: 0.44, yBand: 500 },
-      { speedMult: 1.18, scale: 1.18, alpha: 0.3, yBand: 720 },
-      { speedMult: 1.5, scale: 1.0, alpha: 0.5, yBand: 910 },
+    // Mix of low clouds (below aircraft on worldCam) and high translucent clouds (above aircraft, below bullets on actionCam)
+    const combatCloudSpecs: Array<{
+      speedMult: number;
+      scale: number;
+      alpha: number;
+      yBand: number;
+      aboveAircraft: boolean;
+    }> = [
+      { speedMult: 1.05, scale: 1.02, alpha: 0.34, yBand: 70, aboveAircraft: false },
+      { speedMult: 1.38, scale: 1.12, alpha: 0.24, yBand: 270, aboveAircraft: true },
+      { speedMult: 1.18, scale: 1.08, alpha: 0.44, yBand: 490, aboveAircraft: false },
+      { speedMult: 1.52, scale: 1.15, alpha: 0.28, yBand: 710, aboveAircraft: true },
+      { speedMult: 1.12, scale: 0.98, alpha: 0.38, yBand: 900, aboveAircraft: false },
     ];
     combatCloudSpecs.forEach((spec, idx) => {
       const key = cloudPool[(idx + Math.floor(Math.random() * cloudPool.length)) % cloudPool.length];
       const base = getTextureBaseScale(this, key);
       const c = this.add
         .image(GAME_WIDTH / 2, spec.yBand, key)
-        .setDepth(DEPTH.LOW_CLOUDS)
+        .setDepth(spec.aboveAircraft ? DEPTH.PLAYER + 6 : DEPTH.LOW_CLOUDS)
         .setAlpha(spec.alpha)
         .setScale(spec.scale * base);
-      this.actionCam.ignore(c);
+      if (spec.aboveAircraft) {
+        this.worldCam.ignore(c);
+      } else {
+        this.actionCam.ignore(c);
+      }
       const entry: CombatCloud = {
         sprite: c,
         speedMult: spec.speedMult,
         halfW: Math.max(58, c.displayWidth * 0.44),
-        halfH: Math.max(38, c.displayHeight * 0.44),
+        halfH: Math.max(42, c.displayHeight * 0.44),
       };
       this.placeCombatCloudNonOverlapping(entry, spec.yBand);
       this.clouds.push(entry);
@@ -522,14 +535,54 @@ export class GameScene extends Phaser.Scene {
 
     const phaseCfg = this.stageDef.phases[activeRun.currentPhase - 1] ?? this.stageDef.phases[0];
     const diff = DIFFICULTY_MULT[activeRun.difficulty] ?? DIFFICULTY_MULT.normal;
+    const stageIdx = Math.max(0, this.stageDef.id - 1); // 0 for Stage 1 .. 7 for Stage 8
     this.wavesSpawned = 0;
-    this.totalWavesInPhase =
-      phaseCfg.kind === 'combat'
-        ? Math.max(1, Math.round(phaseCfg.totalWaves * diff.enemyCountMult))
-        : phaseCfg.kind === 'merchant'
-          ? 3 + Math.floor(Math.random() * 3) // Phase 4: defeat 3~5 elite squadrons to unlock Merchant
-          : phaseCfg.totalWaves;
-    this.waveTimer = 1.1;
+    this.eliteWaveIndices.clear();
+    this.supplyWaveIndices.clear();
+
+    let scheduledElites = 0;
+    if (phaseCfg.phase === 1) {
+      const normalBase = Math.round(16 * (1 + 0.05 * stageIdx));
+      const normalCount = Math.max(1, Math.round(normalBase * diff.enemyCountMult));
+      scheduledElites = 1 + stageIdx;
+      this.totalWavesInPhase = normalCount + scheduledElites;
+    } else if (phaseCfg.phase === 2) {
+      const normalBase = Math.round(20 * (1 + 0.08 * stageIdx));
+      const normalCount = Math.max(1, Math.round(normalBase * diff.enemyCountMult));
+      scheduledElites = 2 + stageIdx;
+      this.totalWavesInPhase = normalCount + scheduledElites;
+      // 5% of Phase 2 normal waves also spawn a bonus supply transport + power-up
+      const supplyCount = Math.max(1, Math.round(normalCount * 0.05));
+      for (let s = 1; s <= supplyCount; s++) {
+        const idx = Math.max(1, Math.min(this.totalWavesInPhase, Math.round((s * this.totalWavesInPhase) / (supplyCount + 1))));
+        this.supplyWaveIndices.add(idx);
+      }
+    } else if (phaseCfg.phase === 3) {
+      const normalBase = Math.round(24 * (1 + 0.15 * stageIdx));
+      const normalCount = Math.max(1, Math.round(normalBase * diff.enemyCountMult));
+      scheduledElites = 4 + 2 * stageIdx;
+      this.totalWavesInPhase = normalCount + scheduledElites;
+    } else if (phaseCfg.kind === 'merchant') {
+      // Phase 4: 5~8 elite squadrons on Stage 1, +1 per stage (500% HP elites)
+      const minE = 5 + stageIdx;
+      const maxE = 8 + stageIdx;
+      this.totalWavesInPhase = minE + Math.floor(Math.random() * (maxE - minE + 1));
+      scheduledElites = this.totalWavesInPhase;
+    } else {
+      this.totalWavesInPhase = phaseCfg.totalWaves;
+    }
+
+    // Evenly distribute scheduled elite squadrons across Phases 1-3
+    if (phaseCfg.phase >= 1 && phaseCfg.phase <= 3 && scheduledElites > 0) {
+      const step = this.totalWavesInPhase / (scheduledElites + 1);
+      for (let i = 1; i <= scheduledElites; i++) {
+        let idx = Math.max(2, Math.min(this.totalWavesInPhase, Math.round(i * step)));
+        while (this.eliteWaveIndices.has(idx) && idx < this.totalWavesInPhase) idx++;
+        this.eliteWaveIndices.add(idx);
+      }
+    }
+
+    this.waveTimer = 1.0;
     this.rescueSpawnedInPhase = false;
     this.formationRemaining.clear();
     this.phaseTransitioning = false;
@@ -550,17 +603,15 @@ export class GameScene extends Phaser.Scene {
     const startSub =
       phaseCfg.kind === 'boss'
         ? L(`${phaseTitle} · Destroy all turrets`, `${phaseTitle} · 摧毁全部部件`)
-        : phaseCfg.kind === 'bonus_supply'
-          ? L(`${phaseTitle} · Intercept all supply waves`, `${phaseTitle} · 拦截全部补给编队`)
-          : phaseCfg.kind === 'merchant'
-            ? L(
-                `${phaseTitle} · Defeat ${this.totalWavesInPhase} elite squadrons to unlock shop`,
-                `${phaseTitle} · 击败 ${this.totalWavesInPhase} 批精英机群解锁黑市商人`
-              )
-            : L(
-                `${phaseTitle} · Clear all ${this.totalWavesInPhase} waves (${diffLabel})`,
-                `${phaseTitle} · 歼灭全部 ${this.totalWavesInPhase} 波敌军 (${diffLabel})`
-              );
+        : phaseCfg.kind === 'merchant'
+          ? L(
+              `${phaseTitle} · Defeat ${this.totalWavesInPhase} elite squadrons to unlock shop`,
+              `${phaseTitle} · 击败 ${this.totalWavesInPhase} 批精英机群解锁黑市商人`
+            )
+          : L(
+              `${phaseTitle} · ${this.totalWavesInPhase} waves (${scheduledElites} Elite) · ${diffLabel}`,
+              `${phaseTitle} · 共 ${this.totalWavesInPhase} 波（含 ${scheduledElites} 批精英）· ${diffLabel}`
+            );
     const splashPayload = {
       title:
         phaseCfg.kind === 'boss'
@@ -1116,13 +1167,14 @@ export class GameScene extends Phaser.Scene {
     bulletSpeedMult: number,
     flightPattern: FlightPattern = 'sine',
     flightPhase = 0,
-    isElite = false
+    isElite = false,
+    eliteHpMult = 3.0
   ): void {
     const cx =
       flightPattern === 'sweep_r' || flightPattern === 'sweep_l'
         ? Phaser.Math.Clamp(x, -40, GAME_WIDTH + 40)
         : Phaser.Math.Clamp(x, 42, GAME_WIDTH - 42);
-    if (this.pools.spawnEnemy(type, cx, y, fid, hpMult, bulletSpeedMult, flightPattern, flightPhase, isElite)) {
+    if (this.pools.spawnEnemy(type, cx, y, fid, hpMult, bulletSpeedMult, flightPattern, flightPhase, isElite, eliteHpMult)) {
       activeRun.enemiesSpawned++;
     }
   }
@@ -1274,26 +1326,15 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // Phase 4: Must defeat 3~5 Elite squadrons (1~3 enlarged 300% HP elites per wave) before Merchant unlocks!
+    // Phase 4: Must defeat 5~8 (+1/stage) Elite squadrons (1~3 enlarged 500% HP elites per wave) before Merchant unlocks!
     if (phaseCfg.kind === 'merchant') {
       if (this.merchantUnlocked) return;
       if (this.wavesSpawned < this.totalWavesInPhase) {
         this.waveTimer -= dtSec;
         if (this.waveTimer <= 0) {
           this.wavesSpawned++;
-          const eliteCount = 1 + Math.floor(Math.random() * 3); // 1~3 elites per squadron
-          const fid = this.nextFormationId++;
-          this.formationRemaining.set(fid, eliteCount);
-          const span = Math.min(320, (eliteCount - 1) * 145);
-          const startX = GAME_WIDTH / 2 - span / 2;
-          for (let i = 0; i < eliteCount; i++) {
-            const ex = eliteCount === 1 ? 120 + Math.random() * (GAME_WIDTH - 240) : startX + (span * i) / (eliteCount - 1);
-            const ey = -48 - (i % 2) * 34;
-            const arch: EnemyArchetype = Math.random() < 0.5 ? 'albatros' : 'fokker';
-            const pattern: FlightPattern = eliteCount === 1 ? 'sine' : i === 0 ? 'sweep_r' : i === 2 ? 'sweep_l' : 'converge';
-            this.spawnEnemyTracked(arch, ex, ey, fid, diff.hpMult, diff.bulletSpeedMult, pattern, i * 0.6, true);
-          }
-          this.waveTimer = 4.2;
+          this.spawnEliteSquadron(diff.hpMult, diff.bulletSpeedMult, 5.0);
+          this.waveTimer = 3.2;
           this.emitHud();
         }
       } else {
@@ -1318,12 +1359,8 @@ export class GameScene extends Phaser.Scene {
 
     const isPhase3 = activeRun.currentPhase >= 3;
 
-    // Spawn 1 rescue pilot mid-way through Phase 1 or Phase 3
-    if (
-      phaseCfg.kind === 'combat' &&
-      !this.rescueSpawnedInPhase &&
-      this.wavesSpawned >= Math.floor(this.totalWavesInPhase * 0.45)
-    ) {
+    // Spawn 1 rescue pilot mid-way through Phases 1-3
+    if (!this.rescueSpawnedInPhase && this.wavesSpawned >= Math.floor(this.totalWavesInPhase * 0.45)) {
       this.rescueSpawnedInPhase = true;
       if (this.pools.spawnRescue(110 + Math.random() * (GAME_WIDTH - 220), -30)) {
         activeRun.rescuesSpawned++;
@@ -1334,22 +1371,28 @@ export class GameScene extends Phaser.Scene {
       this.waveTimer -= dtSec;
       if (this.waveTimer <= 0) {
         this.wavesSpawned++;
-        if (phaseCfg.kind === 'bonus_supply') {
-          // Dense golden supply convoys + guaranteed tactical power-ups
-          const count = this.wavesSpawned % 2 === 0 ? 2 : 1;
-          for (let i = 0; i < count; i++) {
-            const sx = count === 2 ? (i === 0 ? 150 : GAME_WIDTH - 150) : 110 + Math.random() * (GAME_WIDTH - 220);
-            this.spawnEnemyTracked('supply', sx, -40 - i * 55, 0, 1.0, 1.0);
-          }
-          if (this.wavesSpawned % 2 === 0) {
-            const pKind = this.wavesSpawned === 4 ? 'wingman' : this.wavesSpawned === 6 ? 'repair' : 'overdrive';
-            this.pools.spawnPowerUp(120 + Math.random() * (GAME_WIDTH - 240), -30, pKind);
-          }
-          this.waveTimer = 2.2;
+        if (this.eliteWaveIndices.has(this.wavesSpawned)) {
+          // Interspersed Elite Squadron (1~3 enlarged 300% HP elites)
+          this.spawnEliteSquadron(diff.hpMult, diff.bulletSpeedMult, 3.0);
+          this.waveTimer = 2.6;
         } else {
+          // Normal combat wave (including Phase 2, which now runs full combat + 5% supply transports)
           this.spawnBiomeWave(this.stageDef.biome, this.wavesSpawned, isPhase3, diff.hpMult, diff.bulletSpeedMult);
+          // Tighter 1.6s~1.9s cadence so 16-49 wave phases stay intense and snappy
+          this.waveTimer = 1.6 + Math.random() * 0.3;
           if (diff.enemyCountMult > 1) {
             this.waveTimer /= Math.sqrt(diff.enemyCountMult);
+          }
+          // Phase 2: 5% of waves also include a bonus Supply Transport Plane + tactical power-up
+          if (this.supplyWaveIndices.has(this.wavesSpawned)) {
+            const sx = 120 + Math.random() * (GAME_WIDTH - 240);
+            this.spawnEnemyTracked('supply', sx, -42, 0, 1.0, 1.0);
+            const pKinds: Array<'overdrive' | 'repair' | 'wingman'> = ['overdrive', 'repair', 'wingman'];
+            this.pools.spawnPowerUp(
+              120 + Math.random() * (GAME_WIDTH - 240),
+              -28,
+              pKinds[this.wavesSpawned % pKinds.length]
+            );
           }
         }
         this.emitHud();
@@ -1360,6 +1403,23 @@ export class GameScene extends Phaser.Scene {
       if (!anyActive) {
         this.transitionToNextPhase(true);
       }
+    }
+  }
+
+  private spawnEliteSquadron(hpMult: number, bulletSpeedMult: number, eliteHpMult: number): void {
+    const eliteCount = 1 + Math.floor(Math.random() * 3); // 1~3 elites per squadron
+    const fid = this.nextFormationId++;
+    this.formationRemaining.set(fid, eliteCount);
+    const span = Math.min(320, (eliteCount - 1) * 145);
+    const startX = GAME_WIDTH / 2 - span / 2;
+    for (let i = 0; i < eliteCount; i++) {
+      const ex =
+        eliteCount === 1 ? 120 + Math.random() * (GAME_WIDTH - 240) : startX + (span * i) / (eliteCount - 1);
+      const ey = -48 - (i % 2) * 34;
+      const arch: EnemyArchetype = Math.random() < 0.5 ? 'albatros' : 'fokker';
+      const pattern: FlightPattern =
+        eliteCount === 1 ? 'sine' : i === 0 ? 'sweep_r' : i === 2 ? 'sweep_l' : 'converge';
+      this.spawnEnemyTracked(arch, ex, ey, fid, hpMult, bulletSpeedMult, pattern, i * 0.6, true, eliteHpMult);
     }
   }
 
